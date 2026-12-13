@@ -1,0 +1,19 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <title>CORS Test</title>
+</head>
+<body>
+  <h1>CORS Test</h1>
+  <p>Backend origin check:</p>
+  <pre id="backend"></pre>
+  <script>
+    fetch('http://localhost:5000/', {
+      method: 'GET',
+      headers: { 'Origin': 'http://localhost:5175' }
+    })
+    .then(r => r.json())
+    .then(d => { document.getElementById('backend').textContent = JSON.stringify(d); });
+  </script>
+</body>
+</html>
