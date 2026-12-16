@@ -1,8 +1,11 @@
-
-import { useState } from "react";
-import { Target, Plus, Trash2, Wallet, TrendingUp, CheckCircle2 } from "lucide-react";
-
-const STORAGE_KEY = "expenseTrackerSavingGoals";
+import { useState, useEffect } from "react";
+import { Target, Plus, Trash2, Wallet, CheckCircle2, TrendingUp, Loader2 } from "lucide-react";
+import {
+  getSavingGoals,
+  createSavingGoal,
+  updateSavingGoal,
+  deleteSavingGoal,
+} from "../services/savingService";
 
 const formatCurrency = (amount) =>
   new Intl.NumberFormat("en-IN", {
@@ -12,25 +15,31 @@ const formatCurrency = (amount) =>
   }).format(Number(amount) || 0);
 
 export default function SavingGoals() {
-  const [goals, setGoals] = useState(() => {
-    try {
-      const stored = JSON.parse(localStorage.getItem(STORAGE_KEY));
-      return Array.isArray(stored) ? stored : [];
-    } catch {
-      return [];
-    }
-  });
-
+  const [goals, setGoals] = useState([]);
+  const [loading, setLoading] = useState(true);
   const [name, setName] = useState("");
   const [target, setTarget] = useState("");
   const [error, setError] = useState("");
+  const [submitting, setSubmitting] = useState(false);
 
-  function saveGoals(updatedGoals) {
-    setGoals(updatedGoals);
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(updatedGoals));
+  useEffect(() => {
+    fetchGoals();
+  }, []);
+
+  async function fetchGoals() {
+    try {
+      setLoading(true);
+      const data = await getSavingGoals();
+      setGoals(Array.isArray(data) ? data : []);
+    } catch (err) {
+      console.error("Failed to fetch saving goals:", err);
+      setError("Failed to load saving goals from server.");
+    } finally {
+      setLoading(false);
+    }
   }
 
-  function addGoal(event) {
+  async function addGoal(event) {
     event.preventDefault();
     setError("");
 
@@ -46,20 +55,31 @@ export default function SavingGoals() {
       return;
     }
 
-    const newGoal = {
-      id: crypto.randomUUID(),
-      name: name.trim(),
-      target: targetAmount,
-      saved: 0,
-      createdAt: new Date().toISOString(),
-    };
+    try {
+      setSubmitting(true);
+      const newGoal = await createSavingGoal({
+        name: name.trim(),
+        target: targetAmount,
+        saved: 0,
+      });
 
-    saveGoals([...goals, newGoal]);
-    setName("");
-    setTarget("");
+      if (newGoal) {
+        setGoals((prev) => [...prev, newGoal]);
+      } else {
+        await fetchGoals();
+      }
+
+      setName("");
+      setTarget("");
+    } catch (err) {
+      console.error("Failed to create saving goal:", err);
+      setError(err.response?.data?.message || "Failed to create saving goal.");
+    } finally {
+      setSubmitting(false);
+    }
   }
 
-  function addSavings(goal) {
+  async function addSavings(goal) {
     const input = window.prompt(
       `How much did you save for "${goal.name}"?`,
       ""
@@ -74,23 +94,43 @@ export default function SavingGoals() {
       return;
     }
 
-    saveGoals(
-      goals.map((item) =>
-        item.id === goal.id
-          ? { ...item, saved: Number(item.saved || 0) + amount }
-          : item
-      )
-    );
+    const currentSaved = Number(goal.saved || 0);
+    const updatedSaved = currentSaved + amount;
+
+    try {
+      const updated = await updateSavingGoal(goal._id || goal.id, {
+        saved: updatedSaved,
+      });
+
+      if (updated) {
+        setGoals((prev) =>
+          prev.map((item) =>
+            (item._id || item.id) === (goal._id || goal.id) ? updated : item
+          )
+        );
+      } else {
+        await fetchGoals();
+      }
+    } catch (err) {
+      console.error("Failed to update savings:", err);
+      window.alert(err.response?.data?.message || "Failed to update savings.");
+    }
   }
 
-  function deleteGoal(id) {
+  async function removeGoal(goalId) {
     const confirmed = window.confirm(
       "Are you sure you want to delete this saving goal?"
     );
 
     if (!confirmed) return;
 
-    saveGoals(goals.filter((goal) => goal.id !== id));
+    try {
+      await deleteSavingGoal(goalId);
+      setGoals((prev) => prev.filter((goal) => (goal._id || goal.id) !== goalId));
+    } catch (err) {
+      console.error("Failed to delete saving goal:", err);
+      window.alert(err.response?.data?.message || "Failed to delete saving goal.");
+    }
   }
 
   const totalTarget = goals.reduce(
@@ -104,7 +144,7 @@ export default function SavingGoals() {
   );
 
   const completedGoals = goals.filter(
-    (goal) => Number(goal.saved) >= Number(goal.target)
+    (goal) => Number(goal.saved || 0) >= Number(goal.target || 0)
   ).length;
 
   const overallProgress =
@@ -128,7 +168,7 @@ export default function SavingGoals() {
                 Saving Goals
               </h1>
               <p className="mt-1 text-sm text-slate-500">
-                Set targets, save consistently, and achieve your goals.
+                Set targets, save consistently, and achieve your goals with persistent storage.
               </p>
             </div>
           </div>
@@ -243,10 +283,20 @@ export default function SavingGoals() {
 
               <button
                 type="submit"
-                className="flex items-center justify-center gap-2 rounded-xl bg-blue-800 px-6 py-3 text-sm font-semibold text-white transition hover:bg-blue-900"
+                disabled={submitting}
+                className="flex items-center justify-center gap-2 rounded-xl bg-blue-800 px-6 py-3 text-sm font-semibold text-white transition hover:bg-blue-900 disabled:opacity-50"
               >
-                <Plus size={18} />
-                Add Goal
+                {submitting ? (
+                  <>
+                    <Loader2 className="animate-spin" size={18} />
+                    Adding...
+                  </>
+                ) : (
+                  <>
+                    <Plus size={18} />
+                    Add Goal
+                  </>
+                )}
               </button>
             </div>
 
@@ -268,7 +318,14 @@ export default function SavingGoals() {
           </span>
         </div>
 
-        {goals.length === 0 ? (
+        {loading ? (
+          <div className="flex h-48 items-center justify-center rounded-2xl border border-slate-200 bg-white">
+            <div className="flex items-center gap-3 text-slate-500">
+              <Loader2 className="animate-spin text-blue-700" size={24} />
+              <span className="text-sm font-medium">Loading saving goals...</span>
+            </div>
+          </div>
+        ) : goals.length === 0 ? (
           <div className="rounded-2xl border border-dashed border-slate-300 bg-white px-6 py-14 text-center">
             <div className="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-2xl bg-blue-50 text-blue-700">
               <Target size={32} />
@@ -277,12 +334,13 @@ export default function SavingGoals() {
               No savings goals yet
             </h3>
             <p className="mx-auto mt-2 max-w-sm text-sm text-slate-500">
-              Create your first savings goal and start tracking your financial progress.
+              Create your first savings goal and start tracking your financial progress securely in MongoDB.
             </p>
           </div>
         ) : (
           <div className="grid gap-5 md:grid-cols-2">
             {goals.map((goal) => {
+              const goalId = goal._id || goal.id;
               const saved = Number(goal.saved) || 0;
               const targetAmount = Number(goal.target) || 0;
               const progress =
@@ -294,7 +352,7 @@ export default function SavingGoals() {
 
               return (
                 <article
-                  key={goal.id}
+                  key={goalId}
                   className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm transition hover:shadow-md"
                 >
                   <div className="mb-5 flex items-start justify-between gap-3">
@@ -314,7 +372,7 @@ export default function SavingGoals() {
 
                     <button
                       type="button"
-                      onClick={() => deleteGoal(goal.id)}
+                      onClick={() => removeGoal(goalId)}
                       aria-label={`Delete ${goal.name}`}
                       className="rounded-lg p-2 text-slate-400 transition hover:bg-red-50 hover:text-red-600"
                     >

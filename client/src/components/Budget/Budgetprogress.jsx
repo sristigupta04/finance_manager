@@ -1,4 +1,3 @@
-
 import {
   AlertTriangle,
   CheckCircle2,
@@ -6,6 +5,61 @@ import {
 } from "lucide-react";
 
 import formatCurrency from "../../utils/formatCurrency";
+
+// Design token colors
+const bgCardColor = "var(--color-card)";
+const onCardColor = "var(--color-on-card)";
+const onCardSubtleColor = "var(--color-on-card-subtle)";
+const borderLightColor = "var(--color-border-light)";
+const incomeColor = "var(--color-income)";
+const expensesColor = "var(--color-expenses)";
+const deepNavyColor = "var(--color-deep-navy)";
+const warningColor = "var(--color-warning)";
+const successColor = "var(--color-success)";
+
+// Status color configuration
+const statusConfig = {
+  noLimit: {
+    barBg: "rgba(255,255,255,0.1)",
+    barColor: "var(--color-muted-soft)",
+    textBg: "rgba(100,116,139,0.15)",
+    textColor: onCardSubtleColor,
+    icon: AlertTriangle,
+    percentColor: onCardSubtleColor,
+    status: "No budget limit",
+    statusDetail: "—",
+  },
+  overBudget: {
+    barBg: "rgba(241, 108, 117, 0.1)",
+    barColor: expensesColor,
+    textBg: "rgba(248, 113, 113, 0.15)",
+    textColor: expensesColor,
+    icon: AlertTriangle,
+    percentColor: expensesColor,
+    status: "Budget exceeded",
+    statusDetail: "${formatCurrency(Math.abs(remaining))} over limit",
+  },
+  nearLimit: {
+    barBg: "rgba(245, 158, 11, 0.1)",
+    barColor: "var(--color-warning)",
+    textBg: "rgba(245, 158, 11, 0.15)",
+    textColor: "var(--color-warning)",
+    icon: TrendingUp,
+    percentColor: "var(--color-warning)",
+    status: "Approaching limit",
+    statusDetail: "${formatCurrency(remaining)} remaining",
+  },
+  onTrack: {
+    barBg: "rgba(34, 197, 139, 0.1)",
+    barColor: incomeColor,
+    textBg: "rgba(34, 197, 139, 0.15)",
+    textColor: incomeColor,
+    icon: CheckCircle2,
+    percentColor: incomeColor,
+    status: "Within budget",
+    statusDetail: "${formatCurrency(remaining)} remaining",
+  },
+};
 
 export default function Budgetprogress({
   limit = 0,
@@ -39,70 +93,51 @@ export default function Budgetprogress({
 
   const hasNoLimit = budgetLimit === 0;
   const isOverBudget = !hasNoLimit && amountSpent > budgetLimit;
-  const isNearLimit =
-    !hasNoLimit && percentage >= 80 && !isOverBudget;
+  const isNearLimit = !hasNoLimit && percentage >= 80 && !isOverBudget;
 
-  const status = hasNoLimit
-    ? "No budget limit"
+  // Determine status category
+  let statusCategory = "onTrack";
+  if (isOverBudget) statusCategory = "overBudget";
+  else if (isNearLimit) statusCategory = "nearLimit";
+  else if (hasNoLimit) statusCategory = "noLimit";
+
+  const cfg = statusConfig[statusCategory] || statusConfig.onTrack;
+
+  const barHeight = size === "compact" ? "h-2" : "h-2.5";
+
+  const formatRemain = hasNoLimit
+    ? `${formatCurrency(amountSpent)} spent · No limit`
     : isOverBudget
-      ? "Budget exceeded"
-      : isNearLimit
-        ? "Approaching limit"
-        : "Within budget";
-
-  const progressColor = hasNoLimit
-    ? "bg-slate-300"
-    : isOverBudget
-      ? "bg-red-500"
-      : isNearLimit
-        ? "bg-amber-500"
-        : "bg-blue-600";
-
-  const statusColor = hasNoLimit
-    ? "text-slate-600 bg-slate-100"
-    : isOverBudget
-      ? "text-red-700 bg-red-50"
-      : isNearLimit
-        ? "text-amber-700 bg-amber-50"
-        : "text-emerald-700 bg-emerald-50";
-
-  const StatusIcon = hasNoLimit
-    ? AlertTriangle
-    : isOverBudget
-      ? AlertTriangle
-      : isNearLimit
-        ? TrendingUp
-        : CheckCircle2;
-
-  const barHeight =
-    size === "compact" ? "h-2" : "h-2.5";
+      ? `${formatCurrency(Math.abs(remaining))} over limit`
+      : `${formatCurrency(remaining)} remaining`;
 
   return (
     <section className="w-full">
       {showDetails && (
         <div className="mb-3 flex items-start justify-between gap-3">
           <div className="min-w-0">
-            <p className="truncate text-sm font-semibold text-slate-800">
+            <p className="truncate text-sm font-semibold text-[var(--color-on-card)]">
               {category}
             </p>
 
-            <p className="mt-1 text-xs text-slate-500">
-              {formatCurrency(amountSpent)} of{" "}
-              {formatCurrency(budgetLimit)} used
+            <p className="mt-1 text-xs text-[var(--color-on-card-subtle)]">
+              {formatCurrency(amountSpent)} of{" "}{formatCurrency(budgetLimit)} used
             </p>
           </div>
 
           <span
-            className={`inline-flex shrink-0 items-center gap-1 rounded-full px-2.5 py-1 text-xs font-semibold ${statusColor}`}
+            className="inline-flex shrink-0 items-center gap-1 rounded-full px-2.5 py-1 text-xs font-semibold"
+            style={{ color: cfg.textColor, backgroundColor: cfg.textBg }}
           >
-            <StatusIcon size={13} />
+            <cfg.icon size={13} />
             {hasNoLimit ? "—" : `${Math.round(percentage)}%`}
           </span>
         </div>
       )}
 
       <div
-        className={`w-full overflow-hidden rounded-full bg-slate-100 ${barHeight}`}
+        className={`w-full overflow-hidden rounded-full ${barHeight}`}
+        style={{ backgroundColor: cfg.barBg }}
         role="progressbar"
         aria-label={`${category} budget usage`}
         aria-valuemin={0}
@@ -115,34 +150,22 @@ export default function Budgetprogress({
         }
       >
         <div
-          className={`h-full rounded-full transition-all duration-500 ease-out ${progressColor}`}
-          style={{ width: `${progress}%` }}
+          className="h-full rounded-full transition-all duration-500 ease-out"
+          style={{ width: `${progress}%`, backgroundColor: cfg.barColor }}
         />
       </div>
 
       {showDetails && (
         <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
-          <span className="text-xs text-slate-500">
-            {hasNoLimit
-              ? `${formatCurrency(amountSpent)} spent · No limit`
-              : isOverBudget
-                ? `${formatCurrency(Math.abs(remaining))} over limit`
-                : `${formatCurrency(remaining)} remaining`}
+          <span className="text-xs" style={{ color: "var(--color-on-card-subtle)" }}>
+            {formatRemain}
           </span>
 
           <span
-            className={`inline-flex items-center gap-1 text-xs font-medium ${
-              hasNoLimit
-                ? "text-slate-500"
-                : isOverBudget
-                  ? "text-red-600"
-                  : isNearLimit
-                    ? "text-amber-600"
-                    : "text-emerald-600"
-            }`}
+            className="inline-flex items-center gap-1 text-xs font-medium" style={{ color: cfg.textColor }}
           >
-            <StatusIcon size={14} />
-            {status}
+            <cfg.icon size={14} />
+            {cfg.status}
           </span>
         </div>
       )}

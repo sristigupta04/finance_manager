@@ -1,4 +1,3 @@
-
 import {
   Wallet,
   TrendingUp,
@@ -20,27 +19,52 @@ const cards = [
     key: "balance",
     title: "Total Balance",
     icon: Wallet,
-    iconClass: "bg-blue-50 text-blue-600",
+    color: "var(--color-deep-navy)",
+    iconBg: "var(--color-card)",
+    iconColor: "var(--color-on-card)",
+    textColor: "var(--color-on-card)",
   },
   {
     key: "income",
     title: "Total Income",
     icon: TrendingUp,
-    iconClass: "bg-emerald-50 text-emerald-600",
+    color: "var(--color-income)",
+    iconBg: "rgba(34, 197, 139, 0.15)",
+    iconColor: "var(--color-income)",
+    textColor: "var(--color-on-card)",
   },
   {
     key: "expense",
     title: "Total Expenses",
     icon: TrendingDown,
-    iconClass: "bg-red-50 text-red-600",
+    color: "var(--color-expenses)",
+    iconBg: "rgba(241, 108, 117, 0.15)",
+    iconColor: "var(--color-expenses)",
+    textColor: "var(--color-on-card)",
   },
   {
     key: "savings",
     title: "Savings Rate",
     icon: PiggyBank,
-    iconClass: "bg-violet-50 text-violet-600",
+    color: "var(--color-deep-navy)",
+    iconBg: "var(--color-card)",
+    iconColor: "var(--color-on-card)",
+    textColor: "var(--color-on-card)",
   },
 ];
+
+const getIconClass = (iconBg, iconColor) =>
+  `flex h-11 w-11 items-center justify-center rounded-xl ${iconBg === "var(--color-card)"
+    ? `bg-[var(--color-card)]`
+    : `bg-[${iconBg}]`}
+  ${iconColor !== undefined ? `text-[${iconColor}]` : ""}`;
+
+const formatNumber = (value) =>
+  new Intl.NumberFormat("en-IN", {
+    style: "currency",
+    currency: "INR",
+    maximumFractionDigits: 2,
+  }).format(Number(value) || 0);
 
 export default function SummaryCards({
   transactions = [],
@@ -116,26 +140,27 @@ export default function SummaryCards({
             : formatCurrency(value);
 
         const isNegative =
-          (card.key === "savings" || card.key === "balance") &&
-          value < 0;
+          (card.key === "savings" || card.key === "balance") && value < 0;
+
+        const IconClass = getIconClass(card.iconBg, card.iconColor);
 
         return (
           <article
             key={card.key}
-            className="group min-w-0 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm transition duration-200 hover:-translate-y-0.5 hover:border-slate-300 hover:shadow-md sm:p-6"
+            className="group min-w-0 rounded-2xl border border-[var(--color-border-light)]/10 bg-[var(--color-card)] p-5 shadow-sm transition duration-200 hover:-translate-y-0.5 hover:border-[var(--color-border-light)]/20 hover:shadow-sm sm:p-6"
           >
             <div className="flex items-start justify-between gap-3">
               <div className="min-w-0 flex-1">
-                <p className="text-sm font-medium text-slate-500">
+                <p className="text-sm font-medium text-[var(--color-on-card-subtle)]">
                   {card.title}
                 </p>
 
                 {loading ? (
-                  <div className="mt-3 h-8 w-36 max-w-full animate-pulse rounded-lg bg-slate-100" />
+                  <div className="mt-3 h-8 w-36 max-w-full animate-pulse rounded-lg bg-[var(--color-state-info)]" />
                 ) : (
                   <p
                     className={`mt-3 break-words text-2xl font-bold tracking-tight sm:text-[27px] ${
-                      isNegative ? "text-red-600" : "text-slate-900"
+                      isNegative ? "text-[var(--color-error)]" : `${card.textColor}`
                     }`}
                   >
                     {displayValue}
@@ -143,23 +168,21 @@ export default function SummaryCards({
                 )}
               </div>
 
-              <div
-                className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl ${card.iconClass}`}
-              >
+              <div className={IconClass}>
                 <Icon size={22} strokeWidth={1.9} />
               </div>
             </div>
 
-            <div className="mt-4 flex items-center gap-1.5 border-t border-slate-100 pt-3">
+            <div className="mt-4 flex items-center gap-1.5 border-t border-[var(--color-border-light)]/10 pt-3">
               {card.key === "income" && (
-                <ArrowUpRight size={15} className="shrink-0 text-emerald-600" />
+                <ArrowUpRight size={15} className="shrink-0 text-[var(--color-income)]" />
               )}
 
               {card.key === "expense" && (
-                <ArrowDownRight size={15} className="shrink-0 text-red-500" />
+                <ArrowDownRight size={15} className="shrink-0 text-[var(--color-expenses)]" />
               )}
 
-              <p className="text-xs leading-5 text-slate-500">
+              <p className="text-xs leading-5 text-[var(--color-on-card-subtle)]">
                 {descriptions[card.key]}
               </p>
             </div>

@@ -1,4 +1,3 @@
-
 import {
   ArrowDownRight,
   ArrowUpRight,
@@ -21,36 +20,57 @@ function SummaryCard({
   icon: Icon,
   tone,
 }) {
-  const tones = {
-    green: "bg-emerald-50 text-emerald-700 ring-emerald-100",
-    red: "bg-rose-50 text-rose-700 ring-rose-100",
-    blue: "bg-blue-50 text-blue-700 ring-blue-100",
-    violet: "bg-violet-50 text-violet-700 ring-violet-100",
+  // Design token colors based on tone
+  const toneColors = {
+    income: {
+      bg: "rgba(34, 197, 139, 0.15)",
+      text: "var(--color-income)",
+      ring: "rgba(34, 197, 139, 0.3)",
+    },
+    expense: {
+      bg: "rgba(241, 108, 117, 0.15)",
+      text: "var(--color-expenses)",
+      ring: "rgba(248, 113, 113, 0.3)",
+    },
+    balance: {
+      bg: "var(--color-card)",
+      text: "var(--color-on-card)",
+      ring: "rgba(255, 255, 255, 0.2)",
+    },
+    savings: {
+      bg: "rgba(34, 197, 139, 0.15)",
+      text: "var(--color-income)",
+      ring: "rgba(34, 197, 139, 0.3)",
+    },
   };
 
+  const colors = toneColors[tone] || toneColors.balance;
+
   return (
-    <article className="group min-w-0 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm transition-all duration-200 hover:-translate-y-1 hover:border-slate-300 hover:shadow-md sm:p-6">
+    <article
+      className={`group min-w-0 rounded-2xl border border-[var(--color-border-light)]/10 bg-[var(--color-card)] p-5 shadow-sm transition-all duration-200 hover:-translate-y-1 hover:border-[var(--color-border-light)]/20 hover:shadow-sm sm:p-6`}
+    >
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0 flex-1">
-          <p className="text-sm font-medium text-slate-500">
+          <p className="text-sm font-medium text-[var(--color-on-card-subtle)]">
             {title}
           </p>
 
-          <p className="mt-3 break-words text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl">
+          <p className="mt-3 break-words text-2xl font-bold tracking-tight text-[var(--color-on-card)] sm:text-3xl">
             {value}
           </p>
         </div>
 
         <div
           className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl ring-1 transition-transform duration-200 group-hover:scale-105 ${
-            tones[tone] || tones.blue
+            colors.ring
           }`}
         >
           <Icon size={21} />
         </div>
       </div>
 
-      <p className="mt-4 text-xs leading-5 text-slate-500">
+      <p className="mt-4 text-xs leading-5 text-[var(--color-on-card-subtle)]">
         {description}
       </p>
     </article>
@@ -77,14 +97,12 @@ export default function SnapshotCards({
         : "Your expenses exceed your recorded income this month."
       : "Add income transactions to calculate your savings rate.";
 
-  const savingsTone =
-    safeIncome <= 0
-      ? "violet"
-      : safeSavingsRate >= 20
-        ? "green"
-        : safeSavingsRate >= 0
-          ? "violet"
-          : "red";
+  // Determine savings tone based on savings rate
+  let savingsTone = "balance";
+  if (safeIncome <= 0) savingsTone = "savings";
+  else if (safeSavingsRate >= 20) savingsTone = "income";
+  else if (safeSavingsRate >= 0) savingsTone = "savings";
+  else savingsTone = "expense";
 
   return (
     <div className="grid min-w-0 grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
@@ -93,7 +111,7 @@ export default function SnapshotCards({
         value={currency(safeIncome)}
         description="Income recorded this month"
         icon={ArrowDownRight}
-        tone="green"
+        tone="income"
       />
 
       <SummaryCard
@@ -101,7 +119,7 @@ export default function SnapshotCards({
         value={currency(safeExpense)}
         description="Spending recorded this month"
         icon={ArrowUpRight}
-        tone="red"
+        tone="expense"
       />
 
       <SummaryCard
@@ -113,7 +131,7 @@ export default function SnapshotCards({
             : "Expenses are higher than income this month"
         }
         icon={Wallet}
-        tone={positiveBalance ? "blue" : "red"}
+        tone={positiveBalance ? "balance" : "expense"}
       />
 
       <SummaryCard

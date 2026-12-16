@@ -1,4 +1,3 @@
-
 import { useMemo } from "react";
 import {
   ArrowUpRight,
@@ -50,15 +49,17 @@ const calculateTotals = (items) =>
     { income: 0, expense: 0 }
   );
 
+const formatMonth = new Intl.DateTimeFormat("en-IN", {
+  month: "long",
+  year: "numeric",
+}).format(new Date());
+
+const MONTH_LABEL = formatMonth;
+
 export default function FinancialSnapshot() {
   const { transactions = [], loading = false } = useExpense();
 
   const now = new Date();
-
-  const formatMonth = new Intl.DateTimeFormat("en-IN", {
-    month: "long",
-    year: "numeric",
-  }).format(now);
 
   const snapshot = useMemo(() => {
     const currentMonth = now.getMonth();
@@ -106,54 +107,58 @@ export default function FinancialSnapshot() {
     };
   }, [transactions, now.getMonth(), now.getFullYear()]);
 
-  if (loading) {
+  const isLoading = loading || snapshot === null;
+
+  if (isLoading) {
     return (
-      <section className="min-w-0 rounded-3xl border border-slate-200 bg-white p-5 shadow-sm sm:p-8">
+      <section
+        className="min-w-0 rounded-xl border border-[var(--color-border-light)]/10 bg-[var(--color-card)] p-5 shadow-sm sm:p-8"
+      >
         <div className="animate-pulse space-y-6">
           <div className="space-y-2">
-            <div className="h-4 w-40 rounded-lg bg-slate-200" />
-            <div className="h-8 w-56 rounded-lg bg-slate-200" />
-            <div className="h-4 w-64 max-w-full rounded-lg bg-slate-100" />
+            <div className="h-4 w-40 rounded-lg bg-[var(--color-state-info)]" />
+            <div className="h-8 w-56 rounded-lg bg-[var(--color-state-info)]" />
+            <div className="h-4 w-64 max-w-full rounded-lg bg-[var(--color-state-info)]" />
           </div>
 
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
             {Array.from({ length: 4 }).map((_, index) => (
               <div
                 key={index}
-                className="h-32 rounded-2xl bg-slate-100"
+                className="h-32 rounded-2xl bg-[var(--color-state-info)]"
               />
             ))}
           </div>
 
-          <div className="h-64 rounded-2xl bg-slate-100" />
-          <div className="h-44 rounded-2xl bg-slate-100" />
+          <div className="h-64 rounded-2xl bg-[var(--color-state-info)]" />
+          <div className="h-44 rounded-2xl bg-[var(--color-state-info)]" />
         </div>
       </section>
     );
   }
 
   return (
-    <section className="min-w-0 space-y-6 text-slate-900">
+    <section className="min-w-0 space-y-6 text-[var(--color-on-card)]">
       {/* Snapshot heading */}
       <header className="flex min-w-0 flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div className="min-w-0">
-          <div className="mb-2 flex items-center gap-2 text-xs font-bold tracking-wider text-blue-700 sm:text-sm">
+          <div className="mb-2 flex items-center gap-2 text-xs font-bold tracking-wider text-[var(--color-income)] sm:text-sm">
             <Sparkles size={16} />
             YOUR MONEY, AT A GLANCE
           </div>
 
-          <h2 className="break-words text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl">
+          <h2 className="break-words text-2xl font-bold tracking-tight text-[var(--color-on-card)] sm:text-3xl">
             Financial Snapshot
           </h2>
 
-          <p className="mt-2 text-sm leading-6 text-slate-500">
-            Understand your financial health for {formatMonth}.
+          <p className="mt-2 text-sm leading-6 text-[var(--color-on-card-subtle)]">
+            Understand your financial health for {MONTH_LABEL}.
           </p>
         </div>
 
-        <div className="inline-flex w-fit max-w-full items-center gap-2 rounded-xl border border-blue-100 bg-blue-50 px-3 py-2 text-sm font-medium text-blue-800">
+        <div className="inline-flex w-fit max-w-full items-center gap-2 rounded-xl border border-[var(--color-border-light)]/30 bg-[rgba(34,197,139,0.1)] px-3 py-2 text-sm font-medium text-[var(--color-income)]">
           <CalendarDays size={17} className="shrink-0" />
-          <span className="truncate">{formatMonth}</span>
+          <span className="truncate">{MONTH_LABEL}</span>
         </div>
       </header>
 
@@ -178,17 +183,19 @@ export default function FinancialSnapshot() {
       />
 
       {/* Footer */}
-      <div className="flex min-w-0 items-start gap-3 rounded-2xl border border-blue-100 bg-blue-50/70 p-4 sm:p-5">
-        <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white text-blue-700 shadow-sm">
+      <div
+        className="flex min-w-0 items-start gap-3 rounded-xl border border-[var(--color-border-light)]/30 bg-[rgba(34,197,139,0.1)] p-4 sm:p-5"
+      >
+        <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[var(--color-state-success)] text-[var(--color-success)] shadow-sm">
           <ArrowUpRight size={19} />
         </div>
 
         <div className="min-w-0">
-          <p className="font-semibold text-slate-800">
+          <p className="font-semibold text-[var(--color-on-card)]">
             Small steps create financial progress
           </p>
 
-          <p className="mt-1 text-sm leading-6 text-slate-600">
+          <p className="mt-1 text-sm leading-6 text-[var(--color-on-card-subtle)]">
             Review your spending regularly and use your transaction history
             to make better financial decisions.
           </p>

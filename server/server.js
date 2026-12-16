@@ -14,6 +14,7 @@ const reportRoutes = require("./routes/reportRoute");
 const notificationRoutes = require("./routes/notificationRoute");
 const recurringTransactionRoutes = require("./routes/recurringTransactionRoute");
 const sharedExpenseRoutes = require("./routes/sharedExpenseRoutes");
+const savingRoutes = require("./routes/savingRoute");
 
 const app = express();
 const PORT = process.env.PORT || 5000;
@@ -63,6 +64,7 @@ app.use("/api/report", reportRoutes);
 app.use("/api/notifications", notificationRoutes);
 app.use("/api/recurring-transactions", recurringTransactionRoutes);
 app.use("/api/shared-expenses", sharedExpenseRoutes);
+app.use("/api/saving-goals", savingRoutes);
 
 // 404 handler
 app.use((req, res) => {

@@ -16,3 +16,27 @@ Finora server running on port 5000
 ◇ injected env (9) from .env // tip: ⌘ suppress logs { quiet: true }
 MongoDB Connected
 Finora server running on port 5000
+[32m[nodemon] restarting due to changes...[39m
+[32m[nodemon] starting `node server.js`[39m
+[32m[nodemon] restarting due to changes...[39m
+◇ injected env (9) from .env // tip: ⌘ custom filepath { path: '/custom/path/.env' }
+[32m[nodemon] starting `node server.js`[39m
+◇ injected env (9) from .env // tip: ⌁ auth for agents [www.vestauth.com]
+B:\project_folders\expense-tracker\expense_tracker\server\node_modules\router\lib\route.js:228
+        throw new TypeError('argument handler must be a function')
+        ^
+
+TypeError: argument handler must be a function
+    at Route.<computed> [as get] (B:\project_folders\expense-tracker\expense_tracker\server\node_modules\router\lib\route.js:228:15)
+    at Router.<computed> [as get] (B:\project_folders\expense-tracker\expense_tracker\server\node_modules\router\index.js:448:19)
+    at Object.<anonymous> (B:\project_folders\expense-tracker\expense_tracker\server\routes\savingRoute.js:16:8)
+    at Module._compile (node:internal/modules/cjs/loader:1968:14)
+    at Object..js (node:internal/modules/cjs/loader:2108:10)
+    at Module.load (node:internal/modules/cjs/loader:1690:32)
+    at Module._load (node:internal/modules/cjs/loader:1480:12)
+    at wrapModuleLoad (node:internal/modules/cjs/loader:261:19)
+    at Module.require (node:internal/modules/cjs/loader:1713:12)
+    at require (node:internal/modules/helpers:318:16)
+
+Node.js v26.13.1
+[31m[nodemon] app crashed - waiting for file changes before starting...[39m

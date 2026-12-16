@@ -130,41 +130,41 @@ export default function SnapshotCharts({ transactions = [] }) {
   );
 
   const barColors = [
-    "bg-blue-700",
-    "bg-violet-500",
-    "bg-sky-500",
-    "bg-emerald-500",
-    "bg-amber-500",
-    "bg-rose-400",
+    "bg-[var(--color-income)]",
+    "bg-[var(--color-expenses)]",
+    "bg-[var(--color-expenses)]",
+    "bg-[var(--color-income)]",
+    "bg-[var(--color-expenses)]",
+    "bg-[var(--color-expenses)]",
   ];
 
   return (
     <section className="grid min-w-0 grid-cols-1 gap-5 xl:grid-cols-5">
       {/* Monthly money flow */}
-      <article className="min-w-0 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6 xl:col-span-3">
+      <article className="min-w-0 rounded-2xl border-[var(--color-border-light)] bg-[var(--color-card)] p-5 shadow-sm sm:p-6 xl:col-span-3">
         <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
           <div>
             <div className="flex items-center gap-2">
-              <BarChart3 className="text-blue-700" size={20} />
-              <h3 className="text-lg font-bold text-slate-900">
+              <BarChart3 className="text-[var(--color-icon)]" size={20} />
+              <h3 className="text-lg font-bold text-[var(--color-on-card)]">
                 Money Flow
               </h3>
             </div>
 
-            <p className="mt-1 text-sm text-slate-500">
+            <p className="mt-1 text-sm text-[var(--color-on-card-subtle)]">
               Income versus expenses over six months
             </p>
           </div>
 
-          <div className="flex w-fit rounded-xl bg-slate-100 p-1">
+          <div className="flex w-fit rounded-xl bg-[var(--color-border-light)] p-1">
             <button
               type="button"
               onClick={() => setView("monthly")}
               aria-pressed={view === "monthly"}
               className={`rounded-lg px-3 py-2 text-xs font-semibold transition ${
                 view === "monthly"
-                  ? "bg-white text-blue-800 shadow-sm"
-                  : "text-slate-500 hover:text-slate-800"
+                  ? "bg-[var(--color-card)] text-[var(--color-on-card)] shadow-sm"
+                  : "text-[var(--color-on-card-subtle)] hover:text-[var(--color-on-card)]"
               }`}
             >
               Monthly
@@ -176,8 +176,8 @@ export default function SnapshotCharts({ transactions = [] }) {
               aria-pressed={view === "net"}
               className={`rounded-lg px-3 py-2 text-xs font-semibold transition ${
                 view === "net"
-                  ? "bg-white text-blue-800 shadow-sm"
-                  : "text-slate-500 hover:text-slate-800"
+                  ? "bg-[var(--color-card)] text-[var(--color-on-card)] shadow-sm"
+                  : "text-[var(--color-on-card-subtle)] hover:text-[var(--color-on-card)]"
               }`}
             >
               Net flow
@@ -189,24 +189,24 @@ export default function SnapshotCharts({ transactions = [] }) {
           {view === "monthly" ? (
             <>
               <span className="flex items-center gap-2">
-                <span className="h-2.5 w-2.5 rounded-full bg-emerald-500" />
+                <span className="h-2.5 w-2.5 rounded-full bg-[var(--color-income)]" />
                 Income
               </span>
 
               <span className="flex items-center gap-2">
-                <span className="h-2.5 w-2.5 rounded-full bg-rose-400" />
+                <span className="h-2.5 w-2.5 rounded-full bg-[var(--color-expenses)]" />
                 Expenses
               </span>
             </>
           ) : (
             <>
               <span className="flex items-center gap-2">
-                <span className="h-2.5 w-2.5 rounded-full bg-blue-600" />
+                <span className="h-2.5 w-2.5 rounded-full bg-[var(--color-electric-blue)]" />
                 Positive net flow
               </span>
 
               <span className="flex items-center gap-2">
-                <span className="h-2.5 w-2.5 rounded-full bg-rose-400" />
+                <span className="h-2.5 w-2.5 rounded-full bg-[var(--color-expenses)]" />
                 Negative net flow
               </span>
             </>
@@ -216,10 +216,10 @@ export default function SnapshotCharts({ transactions = [] }) {
         {monthlyData.every(
           (month) => month.income === 0 && month.expense === 0
         ) ? (
-          <div className="mt-6 flex min-h-52 flex-col items-center justify-center rounded-xl bg-slate-50 px-4 text-center">
-            <BarChart3 size={34} className="text-slate-300" />
+          <div className="mt-8 rounded-xl bg-[var(--color-border-light)]/20 px-4 py-10 text-center">
+            <BarChart3 size={34} className="text-[var(--color-icon)]" />
 
-            <p className="mt-3 font-semibold text-slate-700">
+            <p className="mt-3 font-semibold text-[var(--color-on-card)]">
               No monthly data available
             </p>
 
@@ -312,24 +312,24 @@ export default function SnapshotCharts({ transactions = [] }) {
         <div className="flex items-center gap-2">
           <ChartPie className="text-violet-600" size={20} />
 
-          <h3 className="text-lg font-bold text-slate-900">
+          <h3 className="text-lg font-bold text-[var(--color-on-card)]">
             Spending Breakdown
           </h3>
         </div>
 
-        <p className="mt-1 text-sm text-slate-500">
+        <p className="mt-1 text-sm text-[var(--color-on-card-subtle)]">
           Expense categories across recorded transactions
         </p>
 
         {categories.length === 0 ? (
-          <div className="mt-8 rounded-xl bg-slate-50 px-4 py-10 text-center">
-            <Wallet className="mx-auto text-slate-300" size={34} />
+          <div className="mt-8 rounded-xl bg-[var(--color-border-light)]/20 px-4 py-10 text-center">
+            <Wallet className="mx-auto text-[var(--color-icon)]" size={34} />
 
-            <p className="mt-3 font-semibold text-slate-700">
+            <p className="mt-3 font-semibold text-[var(--color-on-card)]">
               No expense data yet
             </p>
 
-            <p className="mt-1 text-sm text-slate-500">
+            <p className="mt-1 text-sm text-[var(--color-on-card-subtle)]">
               Add categorized expenses to see your breakdown.
             </p>
           </div>
@@ -344,17 +344,17 @@ export default function SnapshotCharts({ transactions = [] }) {
               return (
                 <div key={category.name} className="min-w-0">
                   <div className="mb-2 flex items-center justify-between gap-3 text-sm">
-                    <span className="truncate font-medium text-slate-700">
+                    <span className="truncate font-medium text-[var(--color-on-card)]">
                       {category.name}
                     </span>
 
-                    <span className="shrink-0 text-right font-semibold text-slate-900">
+                    <span className="shrink-0 text-right font-semibold text-[var(--color-on-card)]">
                       {currency(category.amount)}
                     </span>
                   </div>
 
                   <div
-                    className="h-2.5 overflow-hidden rounded-full bg-slate-100"
+                    className="h-2.5 overflow-hidden rounded-full bg-[var(--color-border-light)]"
                     role="progressbar"
                     aria-label={`${category.name} spending`}
                     aria-valuenow={Number(percentage.toFixed(1))}
@@ -369,7 +369,7 @@ export default function SnapshotCharts({ transactions = [] }) {
                     />
                   </div>
 
-                  <p className="mt-1 text-right text-xs text-slate-400">
+                  <p className="mt-1 text-right text-xs text-[var(--color-on-card-subtle)]">
                     {percentage.toFixed(1)}%
                   </p>
                 </div>

@@ -51,7 +51,7 @@ export default function AppLayout() {
   }, [sidebarOpen, closeSidebar]);
 
   return (
-    <div className="min-h-screen bg-[#F8FAFC] text-slate-900">
+    <div className="min-h-screen bg-[var(--color-bg)] text-[var(--color-on-card)]">
       {/* Sidebar */}
       <Sidebar open={sidebarOpen} onClose={closeSidebar} />
 
