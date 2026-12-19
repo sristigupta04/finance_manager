@@ -1,5 +1,7 @@
 
-const today = new Date("2026-10-26T12:00:00");
+const today = new Date();
+
+today.setHours(12, 0, 0, 0);
 
 const daysAgo = (days) => {
   const date = new Date(today);
@@ -23,7 +25,7 @@ export const mockTransactions = [
     amount: 45000,
     date: daysAgo(1),
     paymentMethod: "Bank Transfer",
-    note: "October salary",
+    note: "Monthly salary",
   },
   {
     _id: "txn-002",
@@ -277,54 +279,63 @@ export const mockTransactions = [
   },
 ];
 
+const budgetMonth = today.getMonth() + 1;
+const budgetYear = today.getFullYear();
+
 export const mockBudgets = [
   {
     _id: "budget-001",
     category: "Groceries",
     budgetlimit: 5000,
+    limit: 5000,
     spent: 3300,
-    month: 10,
-    year: 2026,
+    month: budgetMonth,
+    year: budgetYear,
   },
   {
     _id: "budget-002",
     category: "Transport",
     budgetlimit: 2500,
+    limit: 2500,
     spent: 1470,
-    month: 10,
-    year: 2026,
+    month: budgetMonth,
+    year: budgetYear,
   },
   {
     _id: "budget-003",
     category: "Food",
     budgetlimit: 3000,
+    limit: 3000,
     spent: 2450,
-    month: 10,
-    year: 2026,
+    month: budgetMonth,
+    year: budgetYear,
   },
   {
     _id: "budget-004",
     category: "Shopping",
     budgetlimit: 4000,
+    limit: 4000,
     spent: 4650,
-    month: 10,
-    year: 2026,
+    month: budgetMonth,
+    year: budgetYear,
   },
   {
     _id: "budget-005",
     category: "Entertainment",
     budgetlimit: 2000,
+    limit: 2000,
     spent: 600,
-    month: 10,
-    year: 2026,
+    month: budgetMonth,
+    year: budgetYear,
   },
   {
     _id: "budget-006",
     category: "Bills",
     budgetlimit: 3000,
+    limit: 3000,
     spent: 2648,
-    month: 10,
-    year: 2026,
+    month: budgetMonth,
+    year: budgetYear,
   },
 ];
 
@@ -345,22 +356,45 @@ export const mockSavingsGoals = [
   },
 ];
 
-export function getMockSummary(transactions = mockTransactions) {
-  const income = transactions
-    .filter((item) => item.type === "income")
-    .reduce((sum, item) => sum + Number(item.amount || 0), 0);
+export function getMockSummary(
+  transactions = mockTransactions
+) {
+  const safeTransactions = Array.isArray(transactions)
+    ? transactions
+    : [];
 
-  const expenses = transactions
-    .filter((item) => item.type === "expense")
-    .reduce((sum, item) => sum + Number(item.amount || 0), 0);
+  const getValidAmount = (amount) => {
+    const value = Number(amount);
+
+    return Number.isFinite(value) && value > 0
+      ? value
+      : 0;
+  };
+
+  const income = safeTransactions
+    .filter((item) => item?.type === "income")
+    .reduce(
+      (sum, item) => sum + getValidAmount(item?.amount),
+      0
+    );
+
+  const expenses = safeTransactions
+    .filter((item) => item?.type === "expense")
+    .reduce(
+      (sum, item) => sum + getValidAmount(item?.amount),
+      0
+    );
+
+  const balance = income - expenses;
 
   return {
     income,
     expenses,
-    balance: income - expenses,
-    transactionCount: transactions.length,
-    savingsRate: income > 0
-      ? Math.round(((income - expenses) / income) * 100)
-      : 0,
+    balance,
+    transactionCount: safeTransactions.length,
+    savingsRate:
+      income > 0
+        ? Math.round((balance / income) * 100)
+        : 0,
   };
 }

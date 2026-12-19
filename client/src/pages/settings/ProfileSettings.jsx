@@ -16,6 +16,7 @@ import {
   AlertCircle,
   LoaderCircle,
   Trash2,
+  Info,
 } from "lucide-react";
 
 import { useAuth } from "../../context/Authcontext";
@@ -23,13 +24,22 @@ import api from "../../services/api";
 
 const PROFILE_UPDATE_ENDPOINT = "/auth/profile";
 const AVATAR_STORAGE_KEY = "expenseTrackerProfileAvatar";
+const MAX_IMAGE_SIZE = 2 * 1024 * 1024;
 
 const inputClass =
-  "w-full rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm text-slate-800 outline-none transition placeholder:text-slate-400 focus:border-blue-500 focus:ring-4 focus:ring-blue-50";
+  "w-full rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm text-slate-800 outline-none transition placeholder:text-slate-400 focus:border-violet-500 focus:ring-4 focus:ring-violet-50";
+
+function readAvatar() {
+  try {
+    return localStorage.getItem(AVATAR_STORAGE_KEY) || "";
+  } catch {
+    return "";
+  }
+}
 
 function getInitials(name = "") {
   return (
-    name
+    String(name)
       .trim()
       .split(/\s+/)
       .slice(0, 2)
@@ -58,6 +68,12 @@ function Field({
   className = "",
   ...inputProps
 }) {
+  const describedBy = error
+    ? `${inputProps.id}-error`
+    : hint
+      ? `${inputProps.id}-hint`
+      : undefined;
+
   return (
     <div className={className}>
       <label
@@ -78,15 +94,11 @@ function Field({
         <input
           {...inputProps}
           aria-invalid={Boolean(error)}
-          aria-describedby={
-            error
-              ? `${inputProps.id}-error`
-              : hint
-                ? `${inputProps.id}-hint`
-                : undefined
-          }
+          aria-describedby={describedBy}
           className={`${inputClass} ${Icon ? "pl-11" : ""} ${
-            error ? "border-red-400 focus:border-red-500 focus:ring-red-50" : ""
+            error
+              ? "border-red-400 focus:border-red-500 focus:ring-red-50"
+              : ""
           }`}
         />
       </div>
@@ -112,45 +124,59 @@ function Field({
   );
 }
 
+function ProfileAvatar({ src, name, size = "large" }) {
+  const dimensions =
+    size === "small"
+      ? "h-16 w-16 rounded-xl text-xl"
+      : "h-20 w-20 rounded-2xl text-2xl";
+
+  return (
+    <div
+      className={`flex shrink-0 items-center justify-center overflow-hidden bg-violet-100 font-bold text-violet-800 ${dimensions}`}
+    >
+      {src ? (
+        <img
+          src={src}
+          alt={`${name || "User"} profile`}
+          className="h-full w-full object-cover"
+        />
+      ) : (
+        getInitials(name)
+      )}
+    </div>
+  );
+}
+
 export default function ProfileSettings() {
   const navigate = useNavigate();
   const { user, updateUser } = useAuth();
 
   const fileInputRef = useRef(null);
   const objectUrlRef = useRef(null);
+  const originalAvatarRef = useRef(readAvatar());
 
   const [form, setForm] = useState(() => getProfileFromUser(user));
   const [originalForm, setOriginalForm] = useState(() =>
     getProfileFromUser(user)
   );
 
-  const [avatar, setAvatar] = useState(() => {
-    try {
-      return localStorage.getItem(AVATAR_STORAGE_KEY) || "";
-    } catch {
-      return "";
-    }
-  });
-
+  const [avatar, setAvatar] = useState(originalAvatarRef.current);
   const [selectedPhoto, setSelectedPhoto] = useState(null);
-  const [originalAvatar, setOriginalAvatar] = useState(() => {
-    try {
-      return localStorage.getItem(AVATAR_STORAGE_KEY) || "";
-    } catch {
-      return "";
-    }
-  });
 
   const [errors, setErrors] = useState({});
-  const [status, setStatus] = useState({ type: "", text: "" });
+  const [status, setStatus] = useState({
+    type: "",
+    text: "",
+  });
+
   const [saving, setSaving] = useState(false);
   const [photoError, setPhotoError] = useState("");
 
-  useEffect(() => {
-    const profile = getProfileFromUser(user);
-    setForm(profile);
-    setOriginalForm(profile);
-  }, [user]);
+  const isDirty =
+    JSON.stringify(form) !== JSON.stringify(originalForm);
+
+  const hasAvatarChanged =
+    Boolean(selectedPhoto) || avatar !== originalAvatarRef.current;
 
   useEffect(() => {
     return () => {
@@ -160,44 +186,69 @@ export default function ProfileSettings() {
     };
   }, []);
 
-  const isDirty = JSON.stringify(form) !== JSON.stringify(originalForm);
-  const hasAvatarChanged = Boolean(selectedPhoto) || avatar !== originalAvatar;
+  useEffect(() => {
+    const profile = getProfileFromUser(user);
+
+    setForm(profile);
+    setOriginalForm(profile);
+  }, [user]);
+
+  function clearObjectUrl() {
+    if (objectUrlRef.current) {
+      URL.revokeObjectURL(objectUrlRef.current);
+      objectUrlRef.current = null;
+    }
+  }
 
   function updateField(event) {
     const { name, value } = event.target;
 
-    setForm((current) => ({ ...current, [name]: value }));
-    setErrors((current) => ({ ...current, [name]: "" }));
+    setForm((current) => ({
+      ...current,
+      [name]: value,
+    }));
+
+    setErrors((current) => ({
+      ...current,
+      [name]: "",
+    }));
+
     setStatus({ type: "", text: "" });
   }
 
   function validateForm() {
     const nextErrors = {};
-    const trimmedName = form.name.trim();
-    const trimmedEmail = form.email.trim();
+    const name = form.name.trim();
+    const email = form.email.trim();
 
-    if (!trimmedName) {
+    if (!name) {
       nextErrors.name = "Please enter your full name.";
-    } else if (trimmedName.length < 2) {
+    } else if (name.length < 2) {
       nextErrors.name = "Name must contain at least 2 characters.";
-    } else if (trimmedName.length > 80) {
+    } else if (name.length > 80) {
       nextErrors.name = "Name cannot exceed 80 characters.";
     }
 
-    if (!trimmedEmail) {
+    if (!email) {
       nextErrors.email = "Email address is required.";
-    } else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmedEmail)) {
+    } else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
       nextErrors.email = "Enter a valid email address.";
     }
 
     const digits = form.phone.replace(/\D/g, "");
 
-    if (form.phone.trim() && (digits.length < 10 || digits.length > 15)) {
+    if (
+      form.phone.trim() &&
+      (digits.length < 10 || digits.length > 15)
+    ) {
       nextErrors.phone = "Enter a valid phone number.";
     }
 
     if (form.dateOfBirth) {
-      const selectedDate = new Date(`${form.dateOfBirth}T00:00:00`);
+      const selectedDate = new Date(
+        `${form.dateOfBirth}T00:00:00`
+      );
+
       const today = new Date();
       today.setHours(0, 0, 0, 0);
 
@@ -205,56 +256,76 @@ export default function ProfileSettings() {
         Number.isNaN(selectedDate.getTime()) ||
         selectedDate > today
       ) {
-        nextErrors.dateOfBirth = "Date of birth cannot be in the future.";
+        nextErrors.dateOfBirth =
+          "Date of birth cannot be in the future.";
       }
     }
 
     setErrors(nextErrors);
+
     return Object.keys(nextErrors).length === 0;
   }
 
-  function handlePhotoChange(event) {
-    const file = event.target.files?.[0];
-
-    if (!file) return;
-
+  async function validateImage(file) {
     if (!file.type.startsWith("image/")) {
-      setPhotoError("Please select an image file.");
-      event.target.value = "";
-      return;
+      throw new Error("Please select a valid image file.");
     }
 
-    if (file.size > 2 * 1024 * 1024) {
-      setPhotoError("Image must be smaller than 2 MB.");
-      event.target.value = "";
-      return;
-    }
-
-    if (objectUrlRef.current) {
-      URL.revokeObjectURL(objectUrlRef.current);
+    if (file.size > MAX_IMAGE_SIZE) {
+      throw new Error("Image must be smaller than 2 MB.");
     }
 
     const previewUrl = URL.createObjectURL(file);
 
-    objectUrlRef.current = previewUrl;
+    try {
+      await new Promise((resolve, reject) => {
+        const image = new Image();
 
-    setSelectedPhoto(file);
-    setAvatar(previewUrl);
+        image.onload = resolve;
+        image.onerror = () =>
+          reject(new Error("Selected image could not be opened."));
+
+        image.src = previewUrl;
+      });
+
+      return previewUrl;
+    } catch (error) {
+      URL.revokeObjectURL(previewUrl);
+      throw error;
+    }
+  }
+
+  async function handlePhotoChange(event) {
+    const file = event.target.files?.[0];
+
+    if (!file) return;
+
     setPhotoError("");
-    setStatus({
-      type: "info",
-      text: "Photo preview updated. Save changes to keep it.",
-    });
+    setStatus({ type: "", text: "" });
 
-    // Reset input so the same image can be selected again.
-    event.target.value = "";
+    try {
+      const previewUrl = await validateImage(file);
+
+      clearObjectUrl();
+
+      objectUrlRef.current = previewUrl;
+
+      setSelectedPhoto(file);
+      setAvatar(previewUrl);
+
+      setStatus({
+        type: "info",
+        text: "Photo preview updated. Save changes to keep it in this browser.",
+      });
+    } catch (error) {
+      setPhotoError(error.message);
+    } finally {
+      event.target.value = "";
+    }
   }
 
   function removePhoto() {
-    if (objectUrlRef.current) {
-      URL.revokeObjectURL(objectUrlRef.current);
-      objectUrlRef.current = null;
-    }
+    clearObjectUrl();
 
     setSelectedPhoto(null);
     setAvatar("");
@@ -267,56 +338,59 @@ export default function ProfileSettings() {
   }
 
   function handleCancel() {
-    setForm(originalForm);
+    setForm({ ...originalForm });
+    setAvatar(originalAvatarRef.current);
+    setSelectedPhoto(null);
     setErrors({});
     setPhotoError("");
     setStatus({ type: "", text: "" });
-    setSelectedPhoto(null);
 
-    if (objectUrlRef.current) {
-      URL.revokeObjectURL(objectUrlRef.current);
-      objectUrlRef.current = null;
-    }
-
-    setAvatar(originalAvatar);
+    clearObjectUrl();
 
     if (fileInputRef.current) {
       fileInputRef.current.value = "";
     }
   }
 
-  async function saveAvatar() {
+  async function persistAvatar() {
     if (selectedPhoto) {
       const dataUrl = await new Promise((resolve, reject) => {
         const reader = new FileReader();
 
-        reader.onload = () => resolve(reader.result);
-        reader.onerror = () => reject(new Error("Photo could not be read."));
+        reader.onload = () => {
+          if (typeof reader.result === "string") {
+            resolve(reader.result);
+          } else {
+            reject(new Error("Photo could not be read."));
+          }
+        };
+
+        reader.onerror = () => {
+          reject(new Error("Photo could not be read."));
+        };
 
         reader.readAsDataURL(selectedPhoto);
       });
 
       localStorage.setItem(AVATAR_STORAGE_KEY, dataUrl);
+
+      originalAvatarRef.current = dataUrl;
       setAvatar(dataUrl);
-      setOriginalAvatar(dataUrl);
       setSelectedPhoto(null);
 
-      if (objectUrlRef.current) {
-        URL.revokeObjectURL(objectUrlRef.current);
-        objectUrlRef.current = null;
-      }
-
+      clearObjectUrl();
       return;
     }
 
     if (!avatar) {
       localStorage.removeItem(AVATAR_STORAGE_KEY);
-      setOriginalAvatar("");
+      originalAvatarRef.current = "";
     }
   }
 
   async function handleSubmit(event) {
     event.preventDefault();
+
     setStatus({ type: "", text: "" });
 
     if (!validateForm()) {
@@ -339,8 +413,10 @@ export default function ProfileSettings() {
 
     setSaving(true);
 
+    let profileSaved = false;
+
     try {
-      let updatedUser = user || payload;
+      let updatedUser = user || {};
 
       if (isDirty) {
         const response = await api.patch(
@@ -352,7 +428,17 @@ export default function ProfileSettings() {
           response?.data?.user ||
           response?.data?.data?.user ||
           response?.data?.data ||
+          response?.data ||
           payload;
+
+        if (
+          !updatedUser ||
+          typeof updatedUser !== "object"
+        ) {
+          updatedUser = payload;
+        }
+
+        profileSaved = true;
 
         if (typeof updateUser === "function") {
           updateUser(updatedUser);
@@ -373,18 +459,29 @@ export default function ProfileSettings() {
           : payload.dateOfBirth || "",
       };
 
-      setForm(nextProfile);
-      setOriginalForm(nextProfile);
-
       try {
-        await saveAvatar();
+        await persistAvatar();
       } catch {
+        setForm(nextProfile);
+
+        if (profileSaved) {
+          setOriginalForm(nextProfile);
+        }
+
         setStatus({
           type: "error",
-          text: "Profile was saved, but the photo could not be saved in this browser.",
+          text: profileSaved
+            ? "Profile was updated on the server, but the photo could not be saved in this browser."
+            : "Photo could not be saved in this browser. Your profile details were not changed.",
         });
+
         return;
       }
+
+      setForm(nextProfile);
+      setOriginalForm(nextProfile);
+      setErrors({});
+      setPhotoError("");
 
       setStatus({
         type: "success",
@@ -400,7 +497,10 @@ export default function ProfileSettings() {
             : error?.message ||
               "Unable to update your profile. Please try again.");
 
-      setStatus({ type: "error", text: message });
+      setStatus({
+        type: "error",
+        text: message,
+      });
     } finally {
       setSaving(false);
     }
@@ -412,16 +512,17 @@ export default function ProfileSettings() {
         <button
           type="button"
           onClick={() => navigate("/settings")}
-          className="mb-6 inline-flex items-center gap-2 text-sm font-semibold text-slate-500 transition hover:text-blue-800"
+          className="mb-6 inline-flex items-center gap-2 text-sm font-semibold text-slate-500 transition hover:text-violet-700"
         >
           <ArrowLeft size={18} />
           Back to Settings
         </button>
 
         <header className="mb-7">
-          <p className="mb-2 text-sm font-medium text-blue-700">
-            Settings / Profile
-          </p>
+          <div className="mb-3 inline-flex items-center gap-2 rounded-full border border-violet-100 bg-violet-50 px-3 py-1.5 text-xs font-semibold text-violet-800">
+            <UserRound size={15} />
+            PROFILE SETTINGS
+          </div>
 
           <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">
             Profile settings
@@ -435,20 +536,15 @@ export default function ProfileSettings() {
 
         <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[280px_minmax(0,1fr)]">
           <aside className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
-            <div className="h-24 bg-gradient-to-r from-[#03045E] via-[#0D21A1] to-[#2563EB]" />
+            <div className="h-24 bg-gradient-to-r from-slate-900 to-violet-800" />
 
             <div className="px-5 pb-5">
-              <div className="-mt-10 flex items-end justify-between">
-                <div className="relative flex h-20 w-20 items-center justify-center overflow-hidden rounded-2xl border-4 border-white bg-blue-100 text-2xl font-bold text-blue-900 shadow-sm">
-                  {avatar ? (
-                    <img
-                      src={avatar}
-                      alt="Profile"
-                      className="h-full w-full object-cover"
-                    />
-                  ) : (
-                    getInitials(form.name)
-                  )}
+              <div className="-mt-10 flex items-end justify-between gap-3">
+                <div className="rounded-2xl border-4 border-white">
+                  <ProfileAvatar
+                    src={avatar}
+                    name={form.name}
+                  />
                 </div>
 
                 <span className="mb-1 inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-semibold text-emerald-700">
@@ -477,14 +573,19 @@ export default function ProfileSettings() {
                   <Phone size={16} className="shrink-0 text-slate-400" />
                   <span>{form.phone || "Phone not added"}</span>
                 </div>
+
+                <div className="flex items-center gap-3 text-sm text-slate-600">
+                  <MapPin size={16} className="shrink-0 text-slate-400" />
+                  <span>{form.location || "Location not added"}</span>
+                </div>
               </div>
 
-              <div className="mt-5 rounded-xl bg-blue-50 p-3.5">
-                <p className="text-sm font-semibold text-blue-900">
+              <div className="mt-5 rounded-xl border border-violet-100 bg-violet-50 p-3.5">
+                <p className="text-sm font-semibold text-violet-900">
                   Keep your profile updated
                 </p>
 
-                <p className="mt-1 text-xs leading-5 text-blue-800">
+                <p className="mt-1 text-xs leading-5 text-violet-800">
                   Accurate details help you manage your account more easily.
                 </p>
               </div>
@@ -493,7 +594,10 @@ export default function ProfileSettings() {
 
           <section className="min-w-0 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
             <div className="border-b border-slate-100 px-5 py-5 sm:px-7">
-              <h2 className="text-lg font-bold">Personal information</h2>
+              <h2 className="text-lg font-bold">
+                Personal information
+              </h2>
+
               <p className="mt-1 text-sm text-slate-500">
                 Update the details associated with your account.
               </p>
@@ -510,13 +614,15 @@ export default function ProfileSettings() {
                         ? "border-emerald-200 bg-emerald-50 text-emerald-800"
                         : status.type === "error"
                           ? "border-red-200 bg-red-50 text-red-800"
-                          : "border-blue-200 bg-blue-50 text-blue-800"
+                          : "border-violet-200 bg-violet-50 text-violet-800"
                     }`}
                   >
                     {status.type === "success" ? (
                       <CheckCircle2 size={18} className="mt-0.5 shrink-0" />
-                    ) : (
+                    ) : status.type === "error" ? (
                       <AlertCircle size={18} className="mt-0.5 shrink-0" />
+                    ) : (
+                      <Info size={18} className="mt-0.5 shrink-0" />
                     )}
 
                     <span>{status.text}</span>
@@ -524,25 +630,20 @@ export default function ProfileSettings() {
                 )}
 
                 <div className="flex flex-col gap-4 rounded-xl border border-slate-100 bg-slate-50/70 p-4 sm:flex-row sm:items-center">
-                  <div className="flex h-16 w-16 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-blue-100 text-xl font-bold text-blue-900">
-                    {avatar ? (
-                      <img
-                        src={avatar}
-                        alt="Selected profile"
-                        className="h-full w-full object-cover"
-                      />
-                    ) : (
-                      getInitials(form.name)
-                    )}
-                  </div>
+                  <ProfileAvatar
+                    src={avatar}
+                    name={form.name}
+                    size="small"
+                  />
 
-                  <div className="flex-1">
+                  <div className="min-w-0 flex-1">
                     <p className="font-semibold text-slate-800">
                       Profile photo
                     </p>
 
                     <p className="mt-1 text-xs leading-5 text-slate-500">
-                      JPG, PNG, or another image format. Maximum size 2 MB.
+                      JPG, PNG, WebP or another browser-supported image.
+                      Maximum size 2 MB.
                     </p>
 
                     {photoError && (
@@ -564,7 +665,7 @@ export default function ProfileSettings() {
 
                     <label
                       htmlFor="profile-photo"
-                      className="inline-flex cursor-pointer items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm font-semibold text-slate-700 transition hover:border-blue-300 hover:bg-blue-50"
+                      className="inline-flex cursor-pointer items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm font-semibold text-slate-700 transition hover:border-violet-300 hover:bg-violet-50"
                     >
                       <Camera size={16} />
                       Upload
@@ -648,10 +749,19 @@ export default function ProfileSettings() {
                   />
                 </div>
 
-                <p className="text-xs leading-5 text-slate-500">
-                  Fields marked with * are required. Your profile is updated
-                  on the server only when the API request succeeds.
-                </p>
+                <div className="flex items-start gap-2 rounded-xl border border-slate-200 bg-slate-50 p-3.5">
+                  <Info
+                    size={17}
+                    className="mt-0.5 shrink-0 text-slate-500"
+                  />
+
+                  <p className="text-xs leading-5 text-slate-600">
+                    Profile details are updated through your authenticated
+                    API. Profile photos are currently stored only in this
+                    browser; they are not uploaded to your account or synced
+                    across devices.
+                  </p>
+                </div>
               </div>
 
               <div className="flex flex-col-reverse gap-3 border-t border-slate-100 bg-slate-50/70 px-5 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-7">
@@ -668,7 +778,7 @@ export default function ProfileSettings() {
                 <button
                   type="submit"
                   disabled={saving || (!isDirty && !hasAvatarChanged)}
-                  className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#0D21A1] px-5 py-3 text-sm font-semibold text-white shadow-sm transition hover:bg-[#03045E] focus:outline-none focus:ring-4 focus:ring-blue-100 disabled:cursor-not-allowed disabled:opacity-60"
+                  className="inline-flex items-center justify-center gap-2 rounded-xl bg-violet-700 px-5 py-3 text-sm font-semibold text-white shadow-sm transition hover:bg-violet-800 focus:outline-none focus:ring-4 focus:ring-violet-100 disabled:cursor-not-allowed disabled:opacity-60"
                 >
                   {saving ? (
                     <LoaderCircle size={17} className="animate-spin" />

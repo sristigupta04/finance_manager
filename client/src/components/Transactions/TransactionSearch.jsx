@@ -13,21 +13,25 @@ export default function TransactionSearch({
 }) {
   const [query, setQuery] = useState(value ?? "");
 
-  // Sync with parent value
+  // Sync local search value with parent.
   useEffect(() => {
     setQuery(value ?? "");
   }, [value]);
 
-  // Debounced search
+  // Debounced search callback.
   useEffect(() => {
+    const normalizedValue = value ?? "";
+
+    if (query === normalizedValue || disabled) return;
+
+    const delay = Math.max(0, Number(debounceDelay) || 0);
+
     const timer = setTimeout(() => {
-      if (query !== (value ?? "")) {
-        onChange?.(query);
-      }
-    }, debounceDelay);
+      onChange?.(query);
+    }, delay);
 
     return () => clearTimeout(timer);
-  }, [query, value, onChange, debounceDelay]);
+  }, [query, value, onChange, debounceDelay, disabled]);
 
   const handleClear = () => {
     setQuery("");
@@ -35,21 +39,35 @@ export default function TransactionSearch({
   };
 
   const hasQuery = query.length > 0;
+
   const validResultCount =
-    typeof resultCount === "number" && Number.isFinite(resultCount);
+    typeof resultCount === "number" &&
+    Number.isFinite(resultCount) &&
+    resultCount >= 0;
 
   return (
-    <div className="w-full">
+    <div className="w-full min-w-0">
       <div
-        className={`flex h-11 items-center gap-2.5 rounded-xl border px-3.5 transition-all ${
-          disabled
-            ? "cursor-not-allowed border-slate-200 bg-slate-100 opacity-60"
-            : "border-slate-200 bg-white hover:border-slate-300 focus-within:border-blue-500 focus-within:ring-4 focus-within:ring-blue-50"
-        }`}
+        className={`
+          group flex h-12 w-full items-center gap-3
+          rounded-xl border px-4 transition-all duration-200
+          ${
+            disabled
+              ? "cursor-not-allowed border-slate-200 bg-slate-50 opacity-60"
+              : "border-slate-200 bg-white shadow-sm shadow-slate-200/30 hover:border-violet-200 focus-within:border-violet-500 focus-within:ring-4 focus-within:ring-violet-500/10"
+          }
+        `}
       >
         <Search
           size={18}
-          className="shrink-0 text-slate-400"
+          className={`
+            shrink-0 transition-colors
+            ${
+              hasQuery
+                ? "text-violet-600"
+                : "text-slate-400 group-focus-within:text-violet-600"
+            }
+          `}
           aria-hidden="true"
         />
 
@@ -66,7 +84,12 @@ export default function TransactionSearch({
           }
           disabled={disabled}
           autoComplete="off"
-          className="h-full min-w-0 flex-1 bg-transparent text-sm text-slate-800 outline-none placeholder:text-slate-400 disabled:cursor-not-allowed"
+          className="
+            h-full min-w-0 flex-1 bg-transparent
+            text-sm font-medium text-slate-800 outline-none
+            placeholder:font-normal placeholder:text-slate-400
+            disabled:cursor-not-allowed
+          "
         />
 
         {hasQuery && !disabled && (
@@ -75,7 +98,13 @@ export default function TransactionSearch({
             onClick={handleClear}
             aria-label="Clear search"
             title="Clear search"
-            className="shrink-0 rounded-lg p-1.5 text-slate-400 transition hover:bg-slate-100 hover:text-slate-700 focus:outline-none focus:ring-2 focus:ring-blue-200"
+            className="
+              flex h-7 w-7 shrink-0 items-center justify-center
+              rounded-lg text-slate-400 transition
+              hover:bg-violet-50 hover:text-violet-700
+              focus-visible:outline-none focus-visible:ring-2
+              focus-visible:ring-violet-400
+            "
           >
             <X size={16} />
           </button>
@@ -83,13 +112,25 @@ export default function TransactionSearch({
       </div>
 
       {showResultCount && validResultCount && (
-        <p
+        <div
           id="transaction-search-count"
-          className="mt-2 text-xs text-slate-500"
+          className="mt-2 flex items-center justify-between gap-2 px-1"
           aria-live="polite"
+          aria-atomic="true"
         >
-          {resultCount} {resultCount === 1 ? "result" : "results"} found
-        </p>
+          <p className="text-xs text-slate-500">
+            <span className="font-semibold tabular-nums text-slate-700">
+              {resultCount}
+            </span>{" "}
+            {resultCount === 1 ? "result" : "results"} found
+          </p>
+
+          {hasQuery && (
+            <span className="max-w-[60%] truncate text-xs text-violet-600">
+              Searching: {query}
+            </span>
+          )}
+        </div>
       )}
     </div>
   );

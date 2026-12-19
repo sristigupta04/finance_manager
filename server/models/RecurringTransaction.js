@@ -30,7 +30,7 @@ const recurringTransactionSchema = new mongoose.Schema(
     },
     frequency: {
       type: String,
-      enum: ["weekly", "monthly", "yearly"],
+      enum: ["daily", "weekly", "monthly", "yearly"],
       default: "monthly",
     },
     startDate: {

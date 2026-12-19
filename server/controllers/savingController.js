@@ -1,6 +1,7 @@
 
 const mongoose = require("mongoose");
 const Saving = require("../models/saving");
+const { createNotification } = require("../utlils/notificationService");
 
 // GET /api/saving-goals
 const getSavingGoals = async (req, res) => {
@@ -257,9 +258,131 @@ const deleteSavingGoal = async (req, res) => {
   }
 };
 
+// POST /api/saving-goals/:id/contributions
+// Atomically adds a contribution and keeps a persistent history entry.
+const addContribution = async (req, res) => {
+  try {
+    const userId = req.user?.id;
+    const { id } = req.params;
+
+    if (!userId) {
+      return res.status(401).json({
+        success: false,
+        message: "Authentication required",
+      });
+    }
+
+    if (!mongoose.isValidObjectId(id)) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid saving goal ID",
+      });
+    }
+
+    const numericAmount = Number(req.body.amount);
+
+    if (!Number.isFinite(numericAmount) || numericAmount <= 0) {
+      return res.status(400).json({
+        success: false,
+        message: "Contribution amount must be greater than zero",
+      });
+    }
+
+    const amount = Math.round((numericAmount + Number.EPSILON) * 100) / 100;
+
+    if (Math.abs(amount - numericAmount) > 1e-9) {
+      return res.status(400).json({
+        success: false,
+        message: "Contribution amount can have at most two decimal places",
+      });
+    }
+
+    const contribution = {
+      _id: new mongoose.Types.ObjectId(),
+      amount,
+      date: new Date(),
+      note:
+        typeof req.body.note === "string"
+          ? req.body.note.trim().slice(0, 500)
+          : "",
+    };
+
+    const goal = await Saving.findOneAndUpdate(
+      {
+        _id: id,
+        user: userId,
+        $expr: { $lte: [{ $add: ["$saved", amount] }, "$target"] },
+      },
+      {
+        $inc: { saved: amount },
+        $push: { contributions: contribution },
+      },
+      { new: true, runValidators: true }
+    );
+
+    if (!goal) {
+      const existing = await Saving.findOne({ _id: id, user: userId });
+
+      if (!existing) {
+        return res.status(404).json({
+          success: false,
+          message: "Saving goal not found",
+        });
+      }
+
+      return res.status(400).json({
+        success: false,
+        message: `Contribution cannot exceed the remaining ${Math.max(
+          0,
+          Number(existing.target || 0) - Number(existing.saved || 0)
+        ).toFixed(2)} on this goal`,
+      });
+    }
+
+    const completed = Number(goal.saved) >= Number(goal.target);
+
+    await createNotification({
+      userId,
+      title: completed ? "Savings goal completed" : "Savings contribution added",
+      message: completed
+        ? `You reached your goal "${goal.name}" and saved ${formatCurrency(goal.saved)}.`
+        : `${formatCurrency(amount)} was added to "${goal.name}". ${formatCurrency(
+            Math.max(0, Number(goal.target) - Number(goal.saved))
+          )} remains.`,
+      type: "saving",
+      link: "/saving-goals",
+      dedupeKey: completed ? `saving-complete:${goal._id}` : undefined,
+    });
+
+    return res.status(201).json({
+      success: true,
+      message: completed
+        ? "Goal completed! Contribution added successfully"
+        : "Contribution added successfully",
+      goal,
+      contribution,
+    });
+  } catch (error) {
+    console.error("Add saving contribution error:", error);
+    return res.status(500).json({
+      success: false,
+      message: "Failed to add contribution",
+    });
+  }
+};
+
+function formatCurrency(value) {
+  return new Intl.NumberFormat("en-IN", {
+    style: "currency",
+    currency: "INR",
+    maximumFractionDigits: 2,
+  }).format(Number(value) || 0);
+}
+
 module.exports = {
   getSavingGoals,
   createSavingGoal,
   updateSavingGoal,
   deleteSavingGoal,
+  addContribution,
 };

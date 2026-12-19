@@ -1,197 +1,333 @@
-import { useCallback, useEffect, useState } from "react";
+
+import { useCallback, useEffect, useRef, useState } from "react";
 import creditCardService from "../services/creditCardService";
+
+const getErrorMessage = (error, fallback) =>
+  error?.response?.data?.message ||
+  error?.message ||
+  fallback;
+
+const getCardId = (card) =>
+  card?._id ?? card?.id ?? null;
+
+const normalizeCards = (result) => {
+  const cards =
+    result?.cards ??
+    result?.creditCards ??
+    result?.data?.cards ??
+    result?.data?.creditCards ??
+    result?.data?.data?.cards ??
+    result?.data ??
+    result;
+
+  if (!Array.isArray(cards)) {
+    throw new Error("Invalid credit cards response.");
+  }
+
+  return cards;
+};
+
+const getResponseCard = (result) =>
+  result?.card ??
+  result?.data?.card ??
+  result?.data?.data?.card ??
+  result?.data ??
+  result;
 
 export default function useCreditCard({ autoFetch = true } = {}) {
   const [creditCards, setCreditCards] = useState([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
 
-  // Fetch all credit cards
-  const fetchCreditCards = useCallback(async (params = {}) => {
-    setLoading(true);
-    setError("");
+  const mountedRef = useRef(false);
+  const loadingCountRef = useRef(0);
+  const requestIdRef = useRef(0);
 
-    try {
-      const result = await creditCardService.getAll(params);
+  // Keep loading correct during overlapping operations.
+  const startLoading = useCallback(() => {
+    loadingCountRef.current += 1;
 
-      const cards =
-        result?.cards ??
-        result?.creditCards ??
-        result?.data?.cards ??
-        result?.data ??
-        result;
-
-      if (!Array.isArray(cards)) {
-        throw new Error("Invalid credit cards response.");
-      }
-
-      setCreditCards(cards);
-      return cards;
-    } catch (err) {
-      setError(
-        err.response?.data?.message ||
-          err.message ||
-          "Failed to load credit cards."
-      );
-      throw err;
-    } finally {
-      setLoading(false);
+    if (mountedRef.current) {
+      setLoading(true);
     }
   }, []);
 
-  // Add a credit card
-  const createCreditCard = useCallback(async (cardData) => {
-    setLoading(true);
-    setError("");
+  const stopLoading = useCallback(() => {
+    loadingCountRef.current = Math.max(
+      0,
+      loadingCountRef.current - 1
+    );
 
-    try {
-      const result = await creditCardService.create(cardData);
+    if (mountedRef.current) {
+      setLoading(loadingCountRef.current > 0);
+    }
+  }, []);
 
-      const newCard =
-        result?.card ??
-        result?.data?.card ??
-        result?.data ??
-        result;
+  const setOperationError = useCallback((err, fallback) => {
+    if (mountedRef.current) {
+      setError(getErrorMessage(err, fallback));
+    }
+  }, []);
 
-      if (newCard && typeof newCard === "object" && newCard.id != null) {
-        setCreditCards((previous) => [
-          newCard,
-          ...previous.filter(
-            (card) => String(card.id) !== String(newCard.id)
-          ),
-        ]);
+  // Fetch all credit cards.
+  const fetchCreditCards = useCallback(
+    async (params = {}) => {
+      const requestId = ++requestIdRef.current;
+
+      startLoading();
+
+      if (mountedRef.current) {
+        setError("");
       }
 
-      return result;
-    } catch (err) {
-      setError(
-        err.response?.data?.message ||
-          err.message ||
+      try {
+        const result = await creditCardService.getAll(params);
+        const cards = normalizeCards(result);
+
+        if (
+          mountedRef.current &&
+          requestId === requestIdRef.current
+        ) {
+          setCreditCards(cards);
+        }
+
+        return cards;
+      } catch (err) {
+        if (
+          mountedRef.current &&
+          requestId === requestIdRef.current
+        ) {
+          setError(
+            getErrorMessage(
+              err,
+              "Failed to load credit cards."
+            )
+          );
+        }
+
+        throw err;
+      } finally {
+        stopLoading();
+      }
+    },
+    [startLoading, stopLoading]
+  );
+
+  // Create a credit card.
+  const createCreditCard = useCallback(
+    async (cardData) => {
+      startLoading();
+
+      if (mountedRef.current) {
+        setError("");
+      }
+
+      try {
+        const result = await creditCardService.create(cardData);
+        const newCard = getResponseCard(result);
+        const newCardId = getCardId(newCard);
+
+        if (
+          newCard &&
+          typeof newCard === "object" &&
+          newCardId != null &&
+          mountedRef.current
+        ) {
+          setCreditCards((previous) => [
+            newCard,
+            ...previous.filter(
+              (card) =>
+                String(getCardId(card)) !== String(newCardId)
+            ),
+          ]);
+        }
+
+        return result;
+      } catch (err) {
+        setOperationError(
+          err,
           "Failed to add credit card."
-      );
-      throw err;
-    } finally {
-      setLoading(false);
-    }
-  }, []);
-
-  // Update a credit card
-  const updateCreditCard = useCallback(async (cardId, cardData) => {
-    setLoading(true);
-    setError("");
-
-    try {
-      const result = await creditCardService.update(cardId, cardData);
-
-      const updatedCard =
-        result?.card ??
-        result?.data?.card ??
-        result?.data ??
-        result;
-
-      if (updatedCard && typeof updatedCard === "object") {
-        setCreditCards((previous) =>
-          previous.map((card) =>
-            String(card.id) === String(cardId)
-              ? { ...card, ...updatedCard }
-              : card
-          )
         );
+        throw err;
+      } finally {
+        stopLoading();
+      }
+    },
+    [setOperationError, startLoading, stopLoading]
+  );
+
+  // Update a credit card.
+  const updateCreditCard = useCallback(
+    async (cardId, cardData) => {
+      if (cardId == null || cardId === "") {
+        throw new Error("A valid credit card ID is required.");
       }
 
-      return result;
-    } catch (err) {
-      setError(
-        err.response?.data?.message ||
-          err.message ||
+      startLoading();
+
+      if (mountedRef.current) {
+        setError("");
+      }
+
+      try {
+        const result = await creditCardService.update(
+          cardId,
+          cardData
+        );
+
+        const updatedCard = getResponseCard(result);
+
+        if (
+          updatedCard &&
+          typeof updatedCard === "object" &&
+          mountedRef.current
+        ) {
+          setCreditCards((previous) =>
+            previous.map((card) =>
+              String(getCardId(card)) === String(cardId)
+                ? { ...card, ...updatedCard }
+                : card
+            )
+          );
+        }
+
+        return result;
+      } catch (err) {
+        setOperationError(
+          err,
           "Failed to update credit card."
-      );
-      throw err;
-    } finally {
-      setLoading(false);
-    }
-  }, []);
+        );
+        throw err;
+      } finally {
+        stopLoading();
+      }
+    },
+    [setOperationError, startLoading, stopLoading]
+  );
 
-  // Delete a credit card
-  const deleteCreditCard = useCallback(async (cardId) => {
-    setLoading(true);
-    setError("");
-
-    try {
-      const result = await creditCardService.remove(cardId);
-
-      setCreditCards((previous) =>
-        previous.filter((card) => String(card.id) !== String(cardId))
-      );
-
-      return result;
-    } catch (err) {
-      setError(
-        err.response?.data?.message ||
-          err.message ||
-          "Failed to delete credit card."
-      );
-      throw err;
-    } finally {
-      setLoading(false);
-    }
-  }, []);
-
-  // Record a payment
-  const makePayment = useCallback(async (cardId, paymentData) => {
-    setLoading(true);
-    setError("");
-
-    try {
-      const result = await creditCardService.makePayment(
-        cardId,
-        paymentData
-      );
-
-      // Refresh cards so the outstanding balance stays in sync.
-      const updatedCards = await creditCardService.getAll();
-
-      const cards =
-        updatedCards?.cards ??
-        updatedCards?.creditCards ??
-        updatedCards?.data?.cards ??
-        updatedCards?.data ??
-        updatedCards;
-
-      if (Array.isArray(cards)) {
-        setCreditCards(cards);
+  // Delete a credit card.
+  const deleteCreditCard = useCallback(
+    async (cardId) => {
+      if (cardId == null || cardId === "") {
+        throw new Error("A valid credit card ID is required.");
       }
 
-      return result;
-    } catch (err) {
-      setError(
-        err.response?.data?.message ||
-          err.message ||
+      startLoading();
+
+      if (mountedRef.current) {
+        setError("");
+      }
+
+      try {
+        const result = await creditCardService.remove(cardId);
+
+        if (mountedRef.current) {
+          setCreditCards((previous) =>
+            previous.filter(
+              (card) =>
+                String(getCardId(card)) !== String(cardId)
+            )
+          );
+        }
+
+        return result;
+      } catch (err) {
+        setOperationError(
+          err,
+          "Failed to delete credit card."
+        );
+        throw err;
+      } finally {
+        stopLoading();
+      }
+    },
+    [setOperationError, startLoading, stopLoading]
+  );
+
+  // Record a credit card payment.
+  const makePayment = useCallback(
+    async (cardId, paymentData) => {
+      if (cardId == null || cardId === "") {
+        throw new Error("A valid credit card ID is required.");
+      }
+
+      startLoading();
+
+      if (mountedRef.current) {
+        setError("");
+      }
+
+      try {
+        const result = await creditCardService.makePayment(
+          cardId,
+          paymentData
+        );
+
+        // Refresh card balances after successful payment.
+        const updatedCards = await creditCardService.getAll();
+        const cards = normalizeCards(updatedCards);
+
+        if (mountedRef.current) {
+          setCreditCards(cards);
+        }
+
+        return result;
+      } catch (err) {
+        setOperationError(
+          err,
           "Failed to process credit card payment."
-      );
-      throw err;
-    } finally {
-      setLoading(false);
-    }
-  }, []);
+        );
+        throw err;
+      } finally {
+        stopLoading();
+      }
+    },
+    [setOperationError, startLoading, stopLoading]
+  );
 
-  // Get payment history for one card
-  const fetchPayments = useCallback(async (cardId, params = {}) => {
-    setError("");
+  // Fetch payment history for a specific card.
+  const fetchPayments = useCallback(
+    async (cardId, params = {}) => {
+      if (cardId == null || cardId === "") {
+        throw new Error("A valid credit card ID is required.");
+      }
 
-    try {
-      return await creditCardService.getPayments(cardId, params);
-    } catch (err) {
-      setError(
-        err.response?.data?.message ||
-          err.message ||
+      if (mountedRef.current) {
+        setError("");
+      }
+
+      try {
+        return await creditCardService.getPayments(
+          cardId,
+          params
+        );
+      } catch (err) {
+        setOperationError(
+          err,
           "Failed to load payment history."
-      );
-      throw err;
-    }
+        );
+        throw err;
+      }
+    },
+    [setOperationError]
+  );
+
+  // Clear error manually.
+  const clearError = useCallback(() => {
+    setError("");
   }, []);
 
-  // Load cards on mount
+  // Mount and unmount handling.
+  useEffect(() => {
+    mountedRef.current = true;
+
+    return () => {
+      mountedRef.current = false;
+      requestIdRef.current += 1;
+    };
+  }, []);
+
+  // Automatically load credit cards.
   useEffect(() => {
     if (!autoFetch) return;
 
@@ -205,6 +341,7 @@ export default function useCreditCard({ autoFetch = true } = {}) {
     setCreditCards,
     loading,
     error,
+    clearError,
     fetchCreditCards,
     createCreditCard,
     updateCreditCard,

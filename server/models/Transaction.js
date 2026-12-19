@@ -41,6 +41,12 @@ const transactionSchema = new mongoose.Schema(
       trim: true,
       maxlength: 1000,
     },
+    account: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "BankAccount",
+      default: undefined,
+      index: true,
+    },
     recurringId: {
       type: mongoose.Schema.Types.ObjectId,
       ref: "RecurringTransaction",

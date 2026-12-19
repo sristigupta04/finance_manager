@@ -29,23 +29,31 @@ const bankStatementService = {
       throw new Error("Please select a bank account.");
     }
 
-    const formData = new FormData();
-    formData.append("file", file);
-    formData.append("accountId", accountId);
+    let csvText = options.csvText;
+
+    if (typeof csvText !== "string") {
+      if (typeof file.text === "function") {
+        csvText = await file.text();
+      } else {
+        throw new Error("Statement file content could not be read.");
+      }
+    }
+
+    const payload = {
+      accountId,
+      fileName: file.name,
+      csvText,
+    };
 
     if (options.statementDate) {
-      formData.append("statementDate", options.statementDate);
+      payload.statementDate = options.statementDate;
     }
 
     if (options.notes) {
-      formData.append("notes", options.notes);
+      payload.notes = options.notes;
     }
 
-    const response = await api.post(`${BASE_URL}/upload`, formData, {
-      headers: {
-        "Content-Type": undefined,
-      },
-    });
+    const response = await api.post(`${BASE_URL}/upload`, payload);
 
     return response.data;
   },

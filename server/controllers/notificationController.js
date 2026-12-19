@@ -1,5 +1,6 @@
 const mongoose = require("mongoose");
 const Notification = require("../models/notification");
+const { syncNotifications } = require("../utlils/notificationService");
 
 // GET /api/notifications
 const getNotifications = async (req, res, next) => {
@@ -12,6 +13,9 @@ const getNotifications = async (req, res, next) => {
         message: "Authentication required",
       });
     }
+
+    // Generate any new budget, overspend, recurring or goal alerts first.
+    await syncNotifications(userId);
 
     const notifications = await Notification.find({
       user: userId,
@@ -38,6 +42,8 @@ const getUnreadCount = async (req, res, next) => {
         message: "Authentication required",
       });
     }
+
+    await syncNotifications(userId);
 
     const count = await Notification.countDocuments({
       user: userId,

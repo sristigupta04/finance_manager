@@ -1,5 +1,5 @@
 
-import { ReceiptText } from "lucide-react";
+import { ReceiptText, ArrowRight } from "lucide-react";
 
 export default function EmptyState({
   icon: Icon = ReceiptText,
@@ -9,33 +9,60 @@ export default function EmptyState({
   onAction,
   className = "",
 }) {
+  const hasAction = Boolean(actionLabel && onAction);
+
   return (
     <div
-      className={`flex min-h-64 flex-col items-center justify-center rounded-2xl border border-dashed border-slate-200 bg-white px-5 py-10 text-center ${className}`}
+      className={`relative flex min-h-64 w-full flex-col items-center justify-center overflow-hidden rounded-2xl border border-dashed border-slate-200 bg-white px-5 py-10 text-center sm:px-8 ${className}`}
     >
+      {/* Subtle background decoration */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute -right-12 -top-12 h-36 w-36 rounded-full bg-violet-50/70 blur-3xl"
+      />
+
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute -bottom-14 -left-12 h-36 w-36 rounded-full bg-indigo-50/60 blur-3xl"
+      />
+
       {/* Icon */}
-      <div className="mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-blue-50 text-blue-700">
-        <Icon size={27} strokeWidth={1.8} />
+      <div className="relative mb-5 flex h-16 w-16 items-center justify-center rounded-2xl border border-violet-100 bg-gradient-to-br from-violet-50 to-indigo-50 text-violet-600 shadow-sm shadow-violet-100/50">
+        <Icon
+          size={28}
+          strokeWidth={1.8}
+          aria-hidden="true"
+        />
       </div>
 
       {/* Content */}
-      <h3 className="text-base font-semibold text-slate-900">
-        {title}
-      </h3>
+      <div className="relative max-w-md">
+        <h3 className="text-base font-bold tracking-tight text-slate-900 sm:text-lg">
+          {title}
+        </h3>
 
-      <p className="mt-2 max-w-sm text-sm leading-6 text-slate-500">
-        {description}
-      </p>
+        <p className="mx-auto mt-2 max-w-sm text-sm leading-6 text-slate-500">
+          {description}
+        </p>
+      </div>
 
       {/* Optional action */}
-      {actionLabel && onAction && (
+      {hasAction && (
         <button
           type="button"
           onClick={onAction}
-          className="mt-5 inline-flex min-h-10 items-center justify-center rounded-xl bg-blue-700 px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-blue-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:ring-offset-2"
+          className="relative mt-6 inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-violet-600 px-5 py-2.5 text-sm font-semibold text-white shadow-sm shadow-violet-200 transition-all duration-200 hover:-translate-y-0.5 hover:bg-violet-700 hover:shadow-md hover:shadow-violet-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 focus-visible:ring-offset-2 active:translate-y-0"
         >
           {actionLabel}
+          <ArrowRight size={16} />
         </button>
+      )}
+
+      {/* Helpful hint when no action exists */}
+      {!hasAction && (
+        <span className="relative mt-5 text-xs font-medium text-slate-400">
+          Your records will show up here.
+        </span>
       )}
     </div>
   );

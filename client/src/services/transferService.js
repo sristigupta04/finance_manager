@@ -1,67 +1,75 @@
 import api from "./api";
 
-const BASE_URL = "/transactions";
+const BASE_URL = "/transfers";
 
 const validateId = (id) => {
   if (!id || !/^[a-f\d]{24}$/i.test(String(id))) {
-    throw new Error("A valid transaction ID is required.");
+    throw new Error("A valid transfer ID is required.");
   }
 };
 
-const validateTransaction = (transaction) => {
+const validateTransfer = (transfer) => {
   if (
-    !transaction ||
-    typeof transaction !== "object" ||
-    Array.isArray(transaction)
+    !transfer ||
+    typeof transfer !== "object" ||
+    Array.isArray(transfer)
   ) {
-    throw new Error("Valid transaction details are required.");
+    throw new Error("Valid transfer details are required.");
   }
 };
 
-// Get all transactions
-export const getTransactions = async (params = {}) => {
+const makeIdempotencyKey = () => {
+  if (typeof crypto !== "undefined" && crypto.randomUUID) {
+    return crypto.randomUUID();
+  }
+  return `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+};
+
+const getTransfers = async (params = {}) => {
   const { data } = await api.get(BASE_URL, { params });
   return data;
 };
 
-// Add a transaction
-export const addTransaction = async (transaction) => {
-  validateTransaction(transaction);
+const addTransfer = async (transfer) => {
+  validateTransfer(transfer);
 
-  const { data } = await api.post(BASE_URL, transaction);
-  return data;
-};
-
-// Update a transaction
-export const updateTransaction = async (id, transaction) => {
-  validateId(id);
-  validateTransaction(transaction);
-
-  const { data } = await api.put(
-    `${BASE_URL}/${encodeURIComponent(id)}`,
-    transaction
-  );
+  const { data } = await api.post(BASE_URL, transfer, {
+    headers: { "Idempotency-Key": makeIdempotencyKey() },
+  });
 
   return data;
 };
 
-// Delete a transaction
-export const deleteTransaction = async (id) => {
+const getTransferById = async (id) => {
   validateId(id);
 
-  const { data } = await api.delete(
-    `${BASE_URL}/${encodeURIComponent(id)}`
-  );
+  const { data } = await api.get(`${BASE_URL}/${encodeURIComponent(id)}`);
+  return data;
+};
+
+const getTransfersByAccount = async (accountId, params = {}) => {
+  validateId(accountId);
+
+  const { data } = await api.get(BASE_URL, {
+    params: { ...params, accountId },
+  });
 
   return data;
 };
 
-// Default export for useExpense.js compatibility
-const transactionApi = {
-  getAll: getTransactions,
-  create: addTransaction,
-  update: updateTransaction,
-  remove: deleteTransaction,
+const cancelTransfer = async (id) => {
+  validateId(id);
+
+  const { data } = await api.post(`${BASE_URL}/${encodeURIComponent(id)}/cancel`);
+  return data;
 };
 
-export default transactionApi;
+const transferService = {
+  getAll: getTransfers,
+  create: addTransfer,
+  getById: getTransferById,
+  getByAccount: getTransfersByAccount,
+  cancel: cancelTransfer,
+};
+
+export default transferService;

@@ -13,3 +13,12 @@ build/client.zip
 
 backend-audit.txt
 cleanup-history.sh
+
+# Local history and editor settings
+.history/
+.claude/
+
+# Environment and secret files
+.env
+.env.*
+!.env.example

@@ -1,110 +1,550 @@
-@tailwind base;
-@tailwind components;
-@tailwind utilities;
+@import url("https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap");
+@import "tailwindcss";
+@config "../tailwind.config.js";
 
-/* Custom design tokens - these are used as CSS variables */
+/*
+  Finora design system
+  - Warm off-white canvas, white surfaces, deep navy ink
+  - Emerald as the single product accent, with calm blue and mint highlights
+  - 12px and 16px radii, quiet borders and soft layered shadows
+*/
+:root {
+  --finora-canvas: #f4f7f5;
+  --finora-surface: #ffffff;
+  --finora-surface-soft: #f8faf9;
+  --finora-ink: #102a2e;
+  --finora-ink-strong: #0b1f23;
+  --finora-muted: #667b77;
+  --finora-border: #e2e8e5;
+  --finora-border-strong: #d3ddd8;
+
+  --finora-emerald-50: #edf8f3;
+  --finora-emerald-100: #d8f0e5;
+  --finora-emerald-200: #b2e1cd;
+  --finora-emerald-300: #82cbb0;
+  --finora-emerald-400: #4aae8d;
+  --finora-emerald-500: #1f9372;
+  --finora-emerald-600: #0d7a5f;
+  --finora-emerald-700: #0b634e;
+  --finora-emerald-800: #0b4f40;
+  --finora-emerald-900: #0a4136;
+  --finora-emerald-950: #04241e;
+
+  --finora-navy-900: #0c1f2a;
+  --finora-navy-950: #081821;
+  --finora-blue: #2f6fde;
+  --finora-mint: #5ed4b0;
+
+  /* Existing token names used by older components */
+  --color-deep-navy: #0c1f2a;
+  --color-card-surface: #ffffff;
+  --color-electric-blue: #0d7a5f;
+  --color-income: #1f9372;
+  --color-expenses: #e15b64;
+  --color-bg: var(--finora-canvas);
+  --color-bg-light: var(--finora-surface);
+  --color-card: #ffffff;
+  --color-on-bg: var(--finora-ink);
+  --color-on-card: var(--finora-ink);
+  --color-on-card-subtle: var(--finora-muted);
+  --color-border: var(--finora-border);
+  --color-muted: var(--finora-muted);
+  --font-family-base: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
+
+  /*
+    Remap legacy violet / indigo / blue utility classes to the Finora
+    emerald system so every existing screen shares one visual language.
+    Tailwind v4 reads these CSS variables at runtime.
+  */
+  --color-violet-50: var(--finora-emerald-50);
+  --color-violet-100: var(--finora-emerald-100);
+  --color-violet-200: var(--finora-emerald-200);
+  --color-violet-300: var(--finora-emerald-300);
+  --color-violet-400: var(--finora-emerald-400);
+  --color-violet-500: var(--finora-emerald-500);
+  --color-violet-600: var(--finora-emerald-600);
+  --color-violet-700: var(--finora-emerald-700);
+  --color-violet-800: var(--finora-emerald-800);
+  --color-violet-900: var(--finora-emerald-900);
+  --color-violet-950: var(--finora-emerald-950);
+
+  --color-indigo-50: var(--finora-emerald-50);
+  --color-indigo-100: var(--finora-emerald-100);
+  --color-indigo-200: var(--finora-emerald-200);
+  --color-indigo-300: var(--finora-emerald-300);
+  --color-indigo-400: var(--finora-emerald-400);
+  --color-indigo-500: var(--finora-emerald-500);
+  --color-indigo-600: var(--finora-emerald-600);
+  --color-indigo-700: var(--finora-emerald-700);
+  --color-indigo-800: var(--finora-emerald-800);
+  --color-indigo-900: var(--finora-emerald-900);
+  --color-indigo-950: var(--finora-emerald-950);
+
+  --color-blue-50: var(--finora-emerald-50);
+  --color-blue-100: var(--finora-emerald-100);
+  --color-blue-200: var(--finora-emerald-200);
+  --color-blue-300: var(--finora-emerald-300);
+  --color-blue-400: var(--finora-emerald-400);
+  --color-blue-500: var(--finora-emerald-500);
+  --color-blue-600: var(--finora-emerald-600);
+  --color-blue-700: var(--finora-emerald-700);
+  --color-blue-800: var(--finora-emerald-800);
+  --color-blue-900: var(--finora-emerald-900);
+  --color-blue-950: var(--finora-emerald-950);
+
+  /* Navy-tinted neutral scale for legacy slate utilities */
+  --color-slate-50: #f6f8f7;
+  --color-slate-100: #eef2f0;
+  --color-slate-200: #e2e8e5;
+  --color-slate-300: #cbd7d2;
+  --color-slate-400: #94a7a2;
+  --color-slate-500: #687c78;
+  --color-slate-600: #4b605d;
+  --color-slate-700: #344b49;
+  --color-slate-800: #1e3639;
+  --color-slate-900: #102a2e;
+  --color-slate-950: #081b1f;
+}
+
 @layer base {
-  :root {
-    /* Color variables */
-    --color-deep-navy: #0B1220;
-    --color-card-surface: #162238;
-    --color-electric-blue: #5B8CFF;
-    --color-income: #22C58B;
-    --color-expenses: #F16C75;
-
-    --color-bg: var(--color-deep-navy);
-    --color-bg-light: #0f172a;
-    --color-bg-lighter: #1e293b;
-
-    --color-card: var(--color-card-surface);
-    --color-card-light: #1e3a5f;
-    --color-card-lighter: #2d3a50;
-
-    --color-on-bg: #f8fafc;
-    --color-on-bg-subtle: #cbd5e1;
-    --color-on-card: #ffffff;
-    --color-on-card-subtle: #a0aec0;
-
-    --color-success: #22c55e;
-    --color-warning: #f59e0b;
-    --color-error: #f87171;
-    --color-info: #63b3ed;
-
-    --color-state-success: rgba(34, 197, 94, 0.15);
-    --color-state-warning: rgba(245, 158, 11, 0.15);
-    --color-state-error: rgba(248, 113, 113, 0.15);
-    --color-state-info: rgba(99, 179, 237, 0.15);
-
-    --color-border: #334155;
-    --color-border-light: #475569;
-    --color-border-lighter: #64748b;
-
-    --color-input-bg: #1e293b;
-    --color-input-border: #475569;
-    --color-input-focus: var(--color-electric-blue);
-
-    --color-muted: #64748b;
-    --color-muted-soft: #94a3b8;
-
-    /* Typography */
-    --font-family-base: "Plus Jakarta Sans", "Inter", "Manrope", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, "Noto Sans", sans-serif;
-
-    /* Spacing */
-    --space-1: 0.25rem;
-    --space-2: 0.5rem;
-    --space-3: 0.75rem;
-    --space-4: 1rem;
-    --space-5: 1.25rem;
-    --space-6: 1.5rem;
-    --space-8: 2rem;
-    --space-10: 2.5rem;
-    --space-12: 3rem;
-    --space-16: 4rem;
-
-    /* Shadows */
-    --shadow-sm: 0 1px 2px 0 rgba(0, 0, 0, 0.05);
-    --shadow-md: 0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -1px rgba(0, 0, 0, 0.06);
-    --shadow-lg: 0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -2px rgba(0, 0, 0, 0.05);
-    --shadow-xl: 0 20px 25px -5px rgba(0, 0, 0, 0.1), 0 10px 10px -5px rgba(0, 0, 0, 0.04);
-
-    /* Borders */
-    --border-radius-sm: 0.125rem;
-    --border-radius-md: 0.375rem;
-    --border-radius-lg: 0.5rem;
-    --border-radius-xl: 0.75rem;
-    --border-radius-2xl: 1rem;
-    --border-radius-3xl: 1.5rem;
-
-    /* Transitions */
-    --transition-fast: 150ms ease;
-    --transition-normal: 250ms ease;
-    --transition-slow: 350ms ease;
+  html {
+    font-family: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
+    font-feature-settings: "cv11", "ss01";
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    text-rendering: optimizeLegibility;
+    scroll-behavior: smooth;
   }
 
-  @media (prefers-color-scheme: dark) {
-    :root {
-      --color-bg: var(--color-deep-navy);
-      --color-bg-light: #0f172a;
-      --color-card: var(--color-card-surface);
-      --color-card-light: #1e3a5f;
-    }
+  body {
+    margin: 0;
+    min-width: 320px;
+    background: var(--finora-canvas);
+    color: var(--finora-ink);
+    font-family: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
+    line-height: 1.5;
   }
 
-  /* Selective overrides */
+  h1,
+  h2,
+  h3,
+  h4 {
+    letter-spacing: -0.022em;
+    color: var(--finora-ink-strong);
+  }
+
+  button,
+  a,
+  input,
+  select,
+  textarea {
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  button:not(:disabled),
+  [role="button"]:not([aria-disabled="true"]) {
+    cursor: pointer;
+  }
+
+  ::selection {
+    background: var(--finora-emerald-200);
+    color: var(--finora-ink-strong);
+  }
+
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: #c7d3ce transparent;
+  }
+
+  *::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+  }
+
+  *::-webkit-scrollbar-thumb {
+    background: #c7d3ce;
+    border-radius: 999px;
+  }
+
+  *::-webkit-scrollbar-track {
+    background: transparent;
+  }
+
+  input[type="number"]::-webkit-outer-spin-button,
+  input[type="number"]::-webkit-inner-spin-button {
+    -webkit-appearance: none;
+    margin: 0;
+  }
+
+  input[type="number"] {
+    -moz-appearance: textfield;
+    appearance: textfield;
+  }
 }
 
-/* Apply CSS variables */
-html {
-  --bg: var(--color-bg);
-  --card: var(--color-card);
-  --foreground: var(--color-on-bg);
+@layer components {
+  .finora-card {
+    background: var(--finora-surface);
+    border: 1px solid var(--finora-border);
+    border-radius: 16px;
+    box-shadow:
+      0 1px 2px rgba(16, 42, 46, 0.04),
+      0 14px 34px -26px rgba(16, 42, 46, 0.22);
+  }
+
+  .finora-card-hover {
+    transition:
+      transform 180ms ease,
+      box-shadow 180ms ease,
+      border-color 180ms ease;
+  }
+
+  .finora-card-hover:hover {
+    transform: translateY(-2px);
+    border-color: #cbdcd4;
+    box-shadow:
+      0 2px 4px rgba(16, 42, 46, 0.04),
+      0 22px 42px -28px rgba(16, 42, 46, 0.28);
+  }
+
+  .finora-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    min-height: 40px;
+    padding: 0 16px;
+    border-radius: 12px;
+    border: 1px solid transparent;
+    font-size: 13.5px;
+    font-weight: 600;
+    line-height: 1;
+    white-space: nowrap;
+    transition:
+      background-color 160ms ease,
+      border-color 160ms ease,
+      color 160ms ease,
+      box-shadow 160ms ease,
+      transform 160ms ease;
+  }
+
+  .finora-btn:focus-visible {
+    outline: none;
+    box-shadow: 0 0 0 3px rgba(13, 122, 95, 0.22);
+  }
+
+  .finora-btn:disabled {
+    cursor: not-allowed;
+    opacity: 0.55;
+  }
+
+  .finora-btn-primary {
+    background: var(--finora-emerald-700);
+    color: #ffffff;
+    box-shadow: 0 8px 18px -12px rgba(11, 99, 78, 0.8);
+  }
+
+  .finora-btn-primary:hover:not(:disabled) {
+    background: var(--finora-emerald-800);
+    transform: translateY(-1px);
+  }
+
+  .finora-btn-secondary {
+    background: #ffffff;
+    border-color: var(--finora-border-strong);
+    color: var(--finora-ink);
+  }
+
+  .finora-btn-secondary:hover:not(:disabled) {
+    background: var(--finora-surface-soft);
+    border-color: #bfd0c8;
+  }
+
+  .finora-btn-soft {
+    background: var(--finora-emerald-50);
+    border-color: var(--finora-emerald-100);
+    color: var(--finora-emerald-800);
+  }
+
+  .finora-btn-soft:hover:not(:disabled) {
+    background: var(--finora-emerald-100);
+  }
+
+  .finora-btn-ghost {
+    background: transparent;
+    color: var(--finora-muted);
+  }
+
+  .finora-btn-ghost:hover:not(:disabled) {
+    background: #eef3f1;
+    color: var(--finora-ink);
+  }
+
+  .finora-btn-danger {
+    background: #dc4c55;
+    color: #ffffff;
+  }
+
+  .finora-btn-danger:hover:not(:disabled) {
+    background: #bd3a43;
+  }
+
+  .finora-btn-sm {
+    min-height: 34px;
+    padding: 0 12px;
+    border-radius: 10px;
+    font-size: 12.5px;
+  }
+
+  .finora-icon-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 40px;
+    height: 40px;
+    flex-shrink: 0;
+    border-radius: 12px;
+    border: 1px solid var(--finora-border);
+    background: #ffffff;
+    color: var(--finora-muted);
+    transition:
+      background-color 160ms ease,
+      border-color 160ms ease,
+      color 160ms ease;
+  }
+
+  .finora-icon-btn:hover {
+    background: var(--finora-surface-soft);
+    color: var(--finora-ink);
+    border-color: var(--finora-border-strong);
+  }
+
+  .finora-icon-btn:focus-visible {
+    outline: none;
+    box-shadow: 0 0 0 3px rgba(13, 122, 95, 0.2);
+  }
+
+  .finora-label {
+    display: block;
+    margin-bottom: 6px;
+    font-size: 12px;
+    font-weight: 600;
+    color: #3d5350;
+  }
+
+  .finora-input {
+    width: 100%;
+    min-height: 42px;
+    padding: 9px 12px;
+    border-radius: 12px;
+    border: 1px solid var(--finora-border-strong);
+    background: #ffffff;
+    color: var(--finora-ink);
+    font-size: 14px;
+    outline: none;
+    transition:
+      border-color 160ms ease,
+      box-shadow 160ms ease;
+  }
+
+  .finora-input::placeholder {
+    color: #93a5a0;
+  }
+
+  .finora-input:focus {
+    border-color: var(--finora-emerald-500);
+    box-shadow: 0 0 0 3px rgba(13, 122, 95, 0.14);
+  }
+
+  .finora-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 10px;
+    border-radius: 999px;
+    background: #f1f5f3;
+    color: #4b605d;
+    font-size: 11.5px;
+    font-weight: 600;
+    line-height: 1.4;
+    white-space: nowrap;
+  }
+
+  .finora-eyebrow {
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: var(--finora-emerald-700);
+  }
+
+  .finora-skeleton {
+    position: relative;
+    overflow: hidden;
+    background: #edf2ef;
+    border-radius: 10px;
+  }
+
+  .finora-skeleton::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    transform: translateX(-100%);
+    background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.65), transparent);
+    animation: finora-shimmer 1.5s infinite;
+  }
+
+  .finora-glass-overlay {
+    background: rgba(8, 24, 33, 0.48);
+    backdrop-filter: blur(4px);
+  }
+
+  /* Lightweight enter motion for menus, drawers and cards */
+  .finora-pop {
+    animation: finora-pop 160ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  }
+
+  .finora-fade-up {
+    animation: finora-fade-up 320ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  }
+
+  .finora-toast {
+    border-radius: 14px;
+    border: 1px solid var(--finora-border);
+    background: #ffffff;
+    color: var(--finora-ink);
+    font-size: 13px;
+    font-weight: 500;
+    box-shadow: 0 18px 40px -20px rgba(8, 27, 31, 0.35);
+  }
 }
 
-/* Reduced motion */
+@keyframes finora-shimmer {
+  100% {
+    transform: translateX(100%);
+  }
+}
+
+@keyframes finora-pop {
+  from {
+    opacity: 0;
+    transform: translateY(-4px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes finora-fade-up {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/* Existing components use tailwindcss-animate style class names. */
+@layer utilities {
+  .animate-in {
+    animation: finora-fade-up 200ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  }
+
+  .fade-in {
+    animation-name: finora-fade-in;
+  }
+
+  .zoom-in-95 {
+    animation-name: finora-zoom-in;
+  }
+
+  .slide-in-from-top-2 {
+    animation-name: finora-slide-top;
+  }
+
+  .slide-in-from-right {
+    animation-name: finora-slide-right;
+  }
+
+  .tabular-nums {
+    font-variant-numeric: tabular-nums;
+  }
+
+  .no-scrollbar {
+    scrollbar-width: none;
+  }
+
+  .no-scrollbar::-webkit-scrollbar {
+    display: none;
+  }
+}
+
+@keyframes finora-fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes finora-zoom-in {
+  from {
+    opacity: 0;
+    transform: scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes finora-slide-top {
+  from {
+    opacity: 0;
+    transform: translateY(-8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes finora-slide-right {
+  from {
+    opacity: 0;
+    transform: translateX(24px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+/*
+  Older pages still wrap their content in their own full-page <main> with
+  padding and a slate background. Inside AppLayout that creates a page within
+  a page, so let the shared shell own the padding, width and canvas colour.
+*/
+#main-content > main {
+  min-height: 0 !important;
+  width: 100%;
+  max-width: none;
+  margin: 0;
+  padding: 0 !important;
+  background: transparent !important;
+}
+
 @media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after {
+  *,
+  *::before,
+  *::after {
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
   }
 }

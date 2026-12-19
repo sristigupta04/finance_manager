@@ -1,5 +1,5 @@
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import {
   ArrowLeft,
@@ -19,9 +19,22 @@ import {
   ExternalLink,
   FileText,
   X,
+  Trash2,
+  Headphones,
 } from "lucide-react";
 
-const SUPPORT_STORAGE_KEY = "expenseTrackerSupportRequests";
+const SUPPORT_STORAGE_KEY = "expenseTrackerContactRequests";
+const LEGACY_STORAGE_KEY = "expenseTrackerSupportRequests";
+
+const categories = [
+  "General question",
+  "Bug report",
+  "Account issue",
+  "Transaction issue",
+  "Budget issue",
+  "Technical problem",
+  "Feature request",
+];
 
 const faqs = [
   {
@@ -62,7 +75,7 @@ const faqs = [
   {
     question: "Can I transfer money between bank accounts?",
     answer:
-      "Open Money Transfers and create a transfer record between your accounts. The current application records transfer details locally; it does not move actual money between bank accounts.",
+      "Open Money Transfers and create a transfer record between your accounts. This application records internal transfer details; it does not move actual money between bank accounts.",
   },
 ];
 
@@ -87,16 +100,62 @@ const quickLinks = [
   },
 ];
 
+const inputClass =
+  "w-full rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm text-slate-800 outline-none transition placeholder:text-slate-400 focus:border-violet-500 focus:ring-4 focus:ring-violet-50";
+
 function readSupportRequests() {
   try {
-    const saved = JSON.parse(
+    const current = JSON.parse(
       localStorage.getItem(SUPPORT_STORAGE_KEY) || "[]"
     );
 
-    return Array.isArray(saved) ? saved : [];
+    const legacy = JSON.parse(
+      localStorage.getItem(LEGACY_STORAGE_KEY) || "[]"
+    );
+
+    const currentRequests = Array.isArray(current) ? current : [];
+    const legacyRequests = Array.isArray(legacy) ? legacy : [];
+
+    const normalizedLegacy = legacyRequests.map((request) => ({
+      ...request,
+      id: request.id || `legacy-${Date.now()}-${Math.random()}`,
+      subject: request.subject || "",
+      category: request.category || "General question",
+      email: request.email || "",
+      message: request.message || request.details || "",
+      createdAt: request.createdAt || new Date().toISOString(),
+      status: request.status || "pending",
+      storageType: "local",
+    }));
+
+    const ids = new Set(currentRequests.map((item) => item.id));
+
+    const merged = [
+      ...currentRequests,
+      ...normalizedLegacy.filter((item) => !ids.has(item.id)),
+    ];
+
+    if (
+      merged.length !== currentRequests.length ||
+      !localStorage.getItem(SUPPORT_STORAGE_KEY)
+    ) {
+      localStorage.setItem(
+        SUPPORT_STORAGE_KEY,
+        JSON.stringify(merged)
+      );
+    }
+
+    return merged;
   } catch {
     return [];
   }
+}
+
+function saveSupportRequests(requests) {
+  localStorage.setItem(
+    SUPPORT_STORAGE_KEY,
+    JSON.stringify(requests)
+  );
 }
 
 export default function HelpSupport() {
@@ -118,11 +177,17 @@ export default function HelpSupport() {
     readSupportRequests
   );
 
-  const filteredFaqs = faqs.filter((faq) =>
-    `${faq.question} ${faq.answer}`
-      .toLowerCase()
-      .includes(search.toLowerCase().trim())
-  );
+  const filteredFaqs = useMemo(() => {
+    const query = search.trim().toLowerCase();
+
+    if (!query) return faqs;
+
+    return faqs.filter((faq) =>
+      `${faq.question} ${faq.answer}`
+        .toLowerCase()
+        .includes(query)
+    );
+  }, [search]);
 
   function showSection(id) {
     document.getElementById(id)?.scrollIntoView({
@@ -131,12 +196,20 @@ export default function HelpSupport() {
     });
   }
 
+  function handleSearch(value) {
+    setSearch(value);
+    setOpenFaq(-1);
+  }
+
   function submitSupportRequest(event) {
     event.preventDefault();
+
+    if (saving) return;
+
     setStatus(null);
 
     const cleanSubject = subject.trim();
-    const cleanEmail = email.trim();
+    const cleanEmail = email.trim().toLowerCase();
     const cleanDetails = details.trim();
 
     if (!cleanSubject || !cleanEmail || !cleanDetails) {
@@ -147,7 +220,10 @@ export default function HelpSupport() {
       return;
     }
 
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+    if (
+      cleanEmail.length > 254 ||
+      !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)
+    ) {
       setStatus({
         type: "error",
         text: "Please enter a valid email address.",
@@ -155,55 +231,56 @@ export default function HelpSupport() {
       return;
     }
 
-    if (cleanDetails.length < 10) {
+    if (
+      !categories.includes(category) ||
+      cleanSubject.length > 120 ||
+      cleanDetails.length < 10 ||
+      cleanDetails.length > 3000
+    ) {
       setStatus({
         type: "error",
-        text: "Please describe your issue in at least 10 characters.",
-      });
-      return;
-    }
-
-    if (cleanSubject.length > 120 || cleanDetails.length > 3000) {
-      setStatus({
-        type: "error",
-        text: "Subject or message exceeds the allowed length.",
+        text: "Please check your category, subject and message length.",
       });
       return;
     }
 
     setSaving(true);
 
-    const request = {
-      id: `support-${Date.now()}`,
-      subject: cleanSubject,
-      category,
-      email: cleanEmail,
-      details: cleanDetails,
-      createdAt: new Date().toISOString(),
-      status: "pending",
-    };
-
     try {
       const existing = readSupportRequests();
 
+      const request = {
+        id:
+          typeof crypto !== "undefined" &&
+          typeof crypto.randomUUID === "function"
+            ? `support-${crypto.randomUUID()}`
+            : `support-${Date.now()}-${Math.random().toString(36).slice(2)}`,
+        name: "",
+        subject: cleanSubject,
+        category,
+        email: cleanEmail,
+        message: cleanDetails,
+        createdAt: new Date().toISOString(),
+        status: "pending",
+        storageType: "local",
+      };
+
       const updated = [request, ...existing];
 
-      localStorage.setItem(
-        SUPPORT_STORAGE_KEY,
-        JSON.stringify(updated)
-      );
+      saveSupportRequests(updated);
 
       setSupportRequests(updated);
 
       setStatus({
         type: "success",
-        text: "Your support request has been saved in this browser. It has not been sent to a support team yet.",
+        text: "Your request has been saved in this browser. It has NOT been sent to a support team.",
       });
 
       setSubject("");
       setCategory("General question");
       setEmail("");
       setDetails("");
+      setShowRequests(true);
     } catch {
       setStatus({
         type: "error",
@@ -216,7 +293,7 @@ export default function HelpSupport() {
 
   function deleteSupportRequest(id) {
     const confirmed = window.confirm(
-      "Are you sure you want to delete this support request?"
+      "Are you sure you want to delete this locally saved support request?"
     );
 
     if (!confirmed) return;
@@ -226,12 +303,13 @@ export default function HelpSupport() {
         (request) => request.id !== id
       );
 
-      localStorage.setItem(
-        SUPPORT_STORAGE_KEY,
-        JSON.stringify(updated)
-      );
-
+      saveSupportRequests(updated);
       setSupportRequests(updated);
+
+      setStatus({
+        type: "success",
+        text: "Locally saved request deleted successfully.",
+      });
     } catch {
       setStatus({
         type: "error",
@@ -241,51 +319,50 @@ export default function HelpSupport() {
   }
 
   return (
-    <main className="min-h-screen bg-slate-50 px-4 py-6 text-slate-900 sm:px-6 sm:py-8 lg:px-8">
+    <main className="min-h-screen bg-[#F7F8FC] px-4 py-6 text-slate-900 sm:px-6 sm:py-8 lg:px-8">
       <div className="mx-auto max-w-5xl">
+
+        {/* Back */}
         <button
           type="button"
           onClick={() => navigate("/settings")}
-          className="mb-6 inline-flex items-center gap-2 text-sm font-semibold text-slate-500 transition hover:text-blue-800"
+          className="mb-7 inline-flex items-center gap-2 text-sm font-semibold text-slate-500 transition hover:text-violet-700"
         >
           <ArrowLeft size={18} />
           Back to Settings
         </button>
 
         {/* Hero */}
-        <section className="relative mb-8 overflow-hidden rounded-3xl bg-gradient-to-br from-[#03045E] via-[#0D21A1] to-[#2563EB] p-6 text-white sm:p-9">
-          <div className="pointer-events-none absolute -right-10 -top-12 h-48 w-48 rounded-full border-[28px] border-white/10" />
+        <section className="relative mb-8 overflow-hidden rounded-3xl border border-slate-200 bg-white p-6 shadow-sm sm:p-9">
+          <div className="pointer-events-none absolute -right-12 -top-16 h-56 w-56 rounded-full border-[30px] border-violet-50" />
 
-          <div className="pointer-events-none absolute -bottom-20 right-24 h-44 w-44 rounded-full bg-white/5" />
+          <div className="pointer-events-none absolute -bottom-24 right-24 h-44 w-44 rounded-full bg-violet-50/70" />
 
           <div className="relative max-w-2xl">
-            <div className="mb-4 inline-flex rounded-2xl bg-white/15 p-3">
+            <div className="mb-5 inline-flex rounded-2xl bg-violet-50 p-3 text-violet-700">
               <HelpCircle size={28} />
             </div>
 
-            <p className="mb-2 text-sm font-semibold uppercase tracking-widest text-blue-100">
-              Help centre
+            <p className="mb-2 text-xs font-bold uppercase tracking-widest text-violet-700">
+              Finora Help Centre
             </p>
 
-            <h1 className="text-3xl font-bold tracking-tight sm:text-4xl">
+            <h1 className="text-3xl font-bold tracking-tight text-slate-900 sm:text-4xl">
               How can we help?
             </h1>
 
-            <p className="mt-3 max-w-xl text-sm leading-6 text-blue-100 sm:text-base">
-              Find answers to common questions or describe the issue you're
-              facing with your Expense Tracker.
+            <p className="mt-3 max-w-xl text-sm leading-6 text-slate-500 sm:text-base">
+              Find answers to common questions or describe the issue
+              you're facing with your personal finance dashboard.
             </p>
 
-            <div className="mt-6 flex max-w-xl items-center gap-3 rounded-xl bg-white px-4 py-3 text-slate-500 shadow-lg">
-              <Search size={20} className="shrink-0" />
+            <div className="mt-6 flex max-w-xl items-center gap-3 rounded-xl border border-slate-200 bg-slate-50 px-4 py-3">
+              <Search size={20} className="shrink-0 text-slate-400" />
 
               <input
                 type="search"
                 value={search}
-                onChange={(event) => {
-                  setSearch(event.target.value);
-                  setOpenFaq(-1);
-                }}
+                onChange={(event) => handleSearch(event.target.value)}
                 placeholder="Search help articles..."
                 aria-label="Search frequently asked questions"
                 className="w-full bg-transparent text-sm text-slate-800 outline-none placeholder:text-slate-400"
@@ -299,7 +376,7 @@ export default function HelpSupport() {
                     setOpenFaq(0);
                   }}
                   aria-label="Clear search"
-                  className="rounded-md p-1 text-slate-400 hover:bg-slate-100"
+                  className="rounded-md p-1 text-slate-400 hover:bg-slate-200"
                 >
                   <X size={17} />
                 </button>
@@ -310,16 +387,17 @@ export default function HelpSupport() {
 
         {/* Quick actions */}
         <section className="mb-8 grid gap-4 sm:grid-cols-3">
+
           <button
             type="button"
             onClick={() => showSection("faq-section")}
-            className="rounded-2xl border border-slate-200 bg-white p-5 text-left shadow-sm transition hover:-translate-y-0.5 hover:border-blue-200 hover:shadow-md"
+            className="rounded-2xl border border-slate-200 bg-white p-5 text-left shadow-sm transition hover:border-violet-200 hover:shadow-md"
           >
-            <div className="mb-4 inline-flex rounded-xl bg-blue-50 p-3 text-blue-800">
+            <div className="mb-4 inline-flex rounded-xl bg-violet-50 p-3 text-violet-700">
               <CircleHelp size={22} />
             </div>
 
-            <h2 className="font-bold">FAQs</h2>
+            <h2 className="font-bold text-slate-900">FAQs</h2>
 
             <p className="mt-1 text-sm leading-5 text-slate-500">
               Find quick answers to common questions.
@@ -329,13 +407,15 @@ export default function HelpSupport() {
           <button
             type="button"
             onClick={() => showSection("contact-section")}
-            className="rounded-2xl border border-slate-200 bg-white p-5 text-left shadow-sm transition hover:-translate-y-0.5 hover:border-blue-200 hover:shadow-md"
+            className="rounded-2xl border border-slate-200 bg-white p-5 text-left shadow-sm transition hover:border-violet-200 hover:shadow-md"
           >
-            <div className="mb-4 inline-flex rounded-xl bg-indigo-50 p-3 text-indigo-800">
+            <div className="mb-4 inline-flex rounded-xl bg-violet-50 p-3 text-violet-700">
               <MessageCircle size={22} />
             </div>
 
-            <h2 className="font-bold">Contact support</h2>
+            <h2 className="font-bold text-slate-900">
+              Contact support
+            </h2>
 
             <p className="mt-1 text-sm leading-5 text-slate-500">
               Describe your issue using the support form.
@@ -348,18 +428,19 @@ export default function HelpSupport() {
               setCategory("Bug report");
               showSection("contact-section");
             }}
-            className="rounded-2xl border border-slate-200 bg-white p-5 text-left shadow-sm transition hover:-translate-y-0.5 hover:border-blue-200 hover:shadow-md"
+            className="rounded-2xl border border-slate-200 bg-white p-5 text-left shadow-sm transition hover:border-violet-200 hover:shadow-md"
           >
             <div className="mb-4 inline-flex rounded-xl bg-amber-50 p-3 text-amber-700">
               <Bug size={22} />
             </div>
 
-            <h2 className="font-bold">Report a bug</h2>
+            <h2 className="font-bold text-slate-900">Report a bug</h2>
 
             <p className="mt-1 text-sm leading-5 text-slate-500">
               Tell us about an error or unexpected behaviour.
             </p>
           </button>
+
         </section>
 
         {/* FAQs */}
@@ -368,12 +449,16 @@ export default function HelpSupport() {
           className="mb-8 scroll-mt-6 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-7"
         >
           <div className="mb-5">
-            <h2 className="text-xl font-bold">
+            <div className="mb-3 inline-flex rounded-xl bg-violet-50 p-3 text-violet-700">
+              <BookOpen size={21} />
+            </div>
+
+            <h2 className="text-xl font-bold text-slate-900">
               Frequently asked questions
             </h2>
 
             <p className="mt-1 text-sm text-slate-500">
-              Answers to help you use the application.
+              Answers to help you use Finora.
             </p>
           </div>
 
@@ -402,7 +487,7 @@ export default function HelpSupport() {
                   </button>
 
                   {isOpen && (
-                    <p className="max-w-3xl pb-4 pr-5 text-sm leading-6 text-slate-500">
+                    <p className="max-w-3xl whitespace-pre-line pb-4 pr-5 text-sm leading-6 text-slate-500">
                       {faq.answer}
                     </p>
                   )}
@@ -422,13 +507,13 @@ export default function HelpSupport() {
                 </p>
 
                 <p className="mt-1 text-sm text-slate-500">
-                  Try another search term or use the support form.
+                  Try another search term or contact support.
                 </p>
 
                 <button
                   type="button"
                   onClick={() => showSection("contact-section")}
-                  className="mt-4 text-sm font-semibold text-blue-800 hover:underline"
+                  className="mt-4 text-sm font-semibold text-violet-700 hover:underline"
                 >
                   Contact support
                 </button>
@@ -439,7 +524,9 @@ export default function HelpSupport() {
 
         {/* Quick links */}
         <section className="mb-8 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-7">
-          <h2 className="text-xl font-bold">Quick links</h2>
+          <h2 className="text-xl font-bold text-slate-900">
+            Quick links
+          </h2>
 
           <p className="mt-1 text-sm text-slate-500">
             Jump directly to useful areas of your application.
@@ -454,11 +541,11 @@ export default function HelpSupport() {
                   key={link.title}
                   type="button"
                   onClick={() => navigate(link.target)}
-                  className="flex items-start gap-3 rounded-xl border border-slate-200 p-4 text-left transition hover:border-blue-200 hover:bg-blue-50/50"
+                  className="flex items-start gap-3 rounded-xl border border-slate-200 p-4 text-left transition hover:border-violet-200 hover:bg-violet-50/40"
                 >
                   <Icon
                     size={20}
-                    className="mt-0.5 shrink-0 text-blue-800"
+                    className="mt-0.5 shrink-0 text-violet-700"
                   />
 
                   <div>
@@ -481,26 +568,26 @@ export default function HelpSupport() {
           </div>
         </section>
 
-        {/* Support request history */}
+        {/* Request history */}
         <section className="mb-8 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
           <button
             type="button"
             onClick={() => setShowRequests((current) => !current)}
             aria-expanded={showRequests}
-            className="flex w-full items-center justify-between gap-3 p-5 text-left sm:p-6"
+            className="flex w-full items-center justify-between gap-3 p-5 text-left transition hover:bg-slate-50 sm:p-6"
           >
             <div className="flex items-center gap-3">
-              <div className="rounded-xl bg-blue-50 p-3 text-blue-800">
+              <div className="rounded-xl bg-violet-50 p-3 text-violet-700">
                 <FileText size={21} />
               </div>
 
               <div>
-                <h2 className="font-bold text-slate-800">
+                <h2 className="font-bold text-slate-900">
                   My support requests
                 </h2>
 
                 <p className="mt-1 text-sm text-slate-500">
-                  {supportRequests.length} request(s) saved in this browser
+                  {supportRequests.length} locally saved request(s)
                 </p>
               </div>
             </div>
@@ -516,42 +603,64 @@ export default function HelpSupport() {
           {showRequests && (
             <div className="border-t border-slate-100 p-5 sm:p-6">
               {supportRequests.length === 0 ? (
-                <p className="py-5 text-center text-sm text-slate-500">
-                  You have not submitted any support requests yet.
-                </p>
+                <div className="py-8 text-center">
+                  <FileText
+                    size={28}
+                    className="mx-auto mb-3 text-slate-300"
+                  />
+
+                  <p className="font-semibold text-slate-700">
+                    No support requests yet
+                  </p>
+
+                  <p className="mt-1 text-sm text-slate-500">
+                    Your locally saved messages will appear here.
+                  </p>
+                </div>
               ) : (
                 <div className="space-y-3">
                   {supportRequests.map((request) => (
                     <div
                       key={request.id}
-                      className="flex flex-col gap-3 rounded-xl border border-slate-200 p-4 sm:flex-row sm:items-start sm:justify-between"
+                      className="flex flex-col gap-4 rounded-xl border border-slate-200 p-4 sm:flex-row sm:items-start sm:justify-between"
                     >
-                      <div className="min-w-0">
-                        <h3 className="break-words font-semibold text-slate-800">
-                          {request.subject}
+                      <div className="min-w-0 flex-1">
+                        <h3 className="break-words font-semibold text-slate-900">
+                          {request.subject || "Untitled request"}
                         </h3>
 
                         <p className="mt-1 text-xs text-slate-500">
-                          {request.category} ·{" "}
-                          {request.createdAt
+                          {request.category || "General question"} ·{" "}
+                          {request.createdAt &&
+                          !Number.isNaN(
+                            new Date(request.createdAt).getTime()
+                          )
                             ? new Date(request.createdAt).toLocaleString()
                             : "Date unavailable"}
                         </p>
 
-                        <p className="mt-2 break-words text-sm leading-5 text-slate-600">
-                          {request.details}
+                        <p className="mt-3 whitespace-pre-wrap break-words text-sm leading-6 text-slate-600">
+                          {request.message || request.details || ""}
                         </p>
 
-                        <span className="mt-3 inline-flex rounded-full bg-amber-50 px-2.5 py-1 text-xs font-semibold text-amber-800">
-                          Saved locally · Pending
-                        </span>
+                        <div className="mt-3 flex flex-wrap gap-2">
+                          <span className="rounded-full bg-amber-50 px-2.5 py-1 text-xs font-semibold text-amber-800">
+                            Locally saved
+                          </span>
+
+                          <span className="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-semibold text-slate-600">
+                            Not sent to support
+                          </span>
+                        </div>
                       </div>
 
                       <button
                         type="button"
                         onClick={() => deleteSupportRequest(request.id)}
-                        className="self-start text-xs font-semibold text-red-600 hover:underline"
+                        aria-label={`Delete request ${request.subject || ""}`}
+                        className="inline-flex shrink-0 items-center justify-center gap-1.5 self-start rounded-lg border border-rose-100 px-3 py-2 text-xs font-semibold text-rose-600 transition hover:bg-rose-50"
                       >
+                        <Trash2 size={14} />
                         Delete
                       </button>
                     </div>
@@ -562,21 +671,23 @@ export default function HelpSupport() {
           )}
         </section>
 
-        {/* Contact support */}
+        {/* Contact form */}
         <section
           id="contact-section"
           className="scroll-mt-6 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-7"
         >
           <div className="mb-6 flex items-start gap-3">
-            <div className="rounded-xl bg-blue-50 p-3 text-blue-800">
-              <Mail size={23} />
+            <div className="rounded-xl bg-violet-50 p-3 text-violet-700">
+              <Headphones size={23} />
             </div>
 
             <div>
-              <h2 className="text-xl font-bold">Contact support</h2>
+              <h2 className="text-xl font-bold text-slate-900">
+                Contact support
+              </h2>
 
               <p className="mt-1 text-sm leading-5 text-slate-500">
-                Fill in the details below to record your support request.
+                Fill in the details below to save your support request.
               </p>
             </div>
           </div>
@@ -588,7 +699,7 @@ export default function HelpSupport() {
               className={`mb-5 flex items-start gap-2 rounded-xl border p-4 text-sm ${
                 status.type === "success"
                   ? "border-emerald-200 bg-emerald-50 text-emerald-800"
-                  : "border-red-200 bg-red-50 text-red-800"
+                  : "border-rose-200 bg-rose-50 text-rose-800"
               }`}
             >
               {status.type === "success" ? (
@@ -602,13 +713,14 @@ export default function HelpSupport() {
           )}
 
           <form onSubmit={submitSupportRequest} className="space-y-5">
+
             <div className="grid gap-5 sm:grid-cols-2">
               <div>
                 <label
                   htmlFor="support-subject"
                   className="mb-2 block text-sm font-semibold text-slate-700"
                 >
-                  Subject
+                  Subject *
                 </label>
 
                 <input
@@ -618,7 +730,7 @@ export default function HelpSupport() {
                   value={subject}
                   onChange={(event) => setSubject(event.target.value)}
                   placeholder="What do you need help with?"
-                  className="w-full rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm outline-none transition focus:border-blue-600 focus:ring-4 focus:ring-blue-50"
+                  className={inputClass}
                 />
               </div>
 
@@ -627,21 +739,20 @@ export default function HelpSupport() {
                   htmlFor="support-category"
                   className="mb-2 block text-sm font-semibold text-slate-700"
                 >
-                  Request type
+                  Request type *
                 </label>
 
                 <select
                   id="support-category"
                   value={category}
                   onChange={(event) => setCategory(event.target.value)}
-                  className="w-full rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm outline-none focus:border-blue-600 focus:ring-4 focus:ring-blue-50"
+                  className={inputClass}
                 >
-                  <option>General question</option>
-                  <option>Bug report</option>
-                  <option>Account issue</option>
-                  <option>Transaction issue</option>
-                  <option>Budget issue</option>
-                  <option>Feature request</option>
+                  {categories.map((item) => (
+                    <option key={item} value={item}>
+                      {item}
+                    </option>
+                  ))}
                 </select>
               </div>
             </div>
@@ -651,7 +762,7 @@ export default function HelpSupport() {
                 htmlFor="support-email"
                 className="mb-2 block text-sm font-semibold text-slate-700"
               >
-                Email address
+                Email address *
               </label>
 
               <input
@@ -659,20 +770,27 @@ export default function HelpSupport() {
                 type="email"
                 required
                 maxLength={254}
+                autoComplete="email"
                 value={email}
                 onChange={(event) => setEmail(event.target.value)}
                 placeholder="you@example.com"
-                className="w-full rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm outline-none focus:border-blue-600 focus:ring-4 focus:ring-blue-50"
+                className={inputClass}
               />
             </div>
 
             <div>
-              <label
-                htmlFor="support-details"
-                className="mb-2 block text-sm font-semibold text-slate-700"
-              >
-                Describe your issue
-              </label>
+              <div className="mb-2 flex items-center justify-between gap-3">
+                <label
+                  htmlFor="support-details"
+                  className="block text-sm font-semibold text-slate-700"
+                >
+                  Describe your issue *
+                </label>
+
+                <span className="text-xs text-slate-400">
+                  {details.length}/3000
+                </span>
+              </div>
 
               <textarea
                 id="support-details"
@@ -683,35 +801,40 @@ export default function HelpSupport() {
                 value={details}
                 onChange={(event) => setDetails(event.target.value)}
                 placeholder="Explain what happened and what you expected..."
-                className="w-full resize-y rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm leading-6 outline-none transition focus:border-blue-600 focus:ring-4 focus:ring-blue-50"
+                className={`${inputClass} resize-y leading-6`}
               />
 
-              <p className="mt-1 text-right text-xs text-slate-400">
-                {details.length}/3000
+              <p className="mt-2 text-xs leading-5 text-slate-400">
+                Do not include passwords, PINs, OTPs or full bank/card details.
               </p>
             </div>
 
             <button
               type="submit"
               disabled={saving}
-              className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-[#0D21A1] px-5 py-3 font-semibold text-white transition hover:bg-[#03045E] focus:outline-none focus:ring-4 focus:ring-blue-100 disabled:cursor-not-allowed disabled:opacity-60 sm:w-auto"
+              className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-violet-600 px-5 py-3.5 text-sm font-semibold text-white transition hover:bg-violet-700 focus:outline-none focus:ring-4 focus:ring-violet-100 disabled:cursor-not-allowed disabled:opacity-60 sm:w-auto"
             >
-              {saving ? (
-                "Saving..."
-              ) : (
-                <>
-                  <Send size={17} />
-                  Save support request
-                </>
-              )}
+              <Send size={17} />
+              {saving ? "Saving..." : "Save support request"}
             </button>
 
             <p className="text-xs leading-5 text-slate-400">
-              This version saves requests in your current browser only. It does
-              not email a support team or store requests on the server.
+              Demo mode: requests are saved in this browser only. No email
+              is sent and no server-side support ticket is created.
             </p>
+
           </form>
         </section>
+
+        <div className="mt-6 flex items-start gap-2 rounded-xl border border-slate-200 bg-white p-4 text-xs leading-5 text-slate-500">
+          <AlertCircle size={16} className="mt-0.5 shrink-0 text-slate-400" />
+          <p>
+            Support history is stored locally in your browser. Clearing browser
+            storage may remove these records. Connect a backend support API
+            for persistent, account-linked tickets.
+          </p>
+        </div>
+
       </div>
     </main>
   );

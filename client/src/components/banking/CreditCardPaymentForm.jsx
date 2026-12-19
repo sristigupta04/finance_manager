@@ -11,6 +11,9 @@ import {
   RotateCcw,
   AlertCircle,
   ShieldCheck,
+  ArrowDownCircle,
+  CheckCircle2,
+  Receipt,
 } from "lucide-react";
 
 const getToday = () => {
@@ -32,9 +35,7 @@ const defaultValues = {
 };
 
 const inputClass =
-  "mt-2 w-full rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm text-slate-800 outline-none transition placeholder:text-slate-400 focus:border-blue-500 focus:ring-4 focus:ring-blue-500/10 disabled:cursor-not-allowed disabled:bg-slate-50 disabled:opacity-70";
-
-const labelClass = "text-sm font-semibold text-slate-700";
+  "mt-2 w-full rounded-xl border border-slate-200 bg-slate-50/60 px-4 py-3 text-sm font-medium text-slate-800 outline-none transition-all duration-200 placeholder:font-normal placeholder:text-slate-400 hover:border-slate-300 focus:border-violet-500 focus:bg-white focus:ring-4 focus:ring-violet-500/10 disabled:cursor-not-allowed disabled:bg-slate-100 disabled:opacity-70";
 
 const getCardId = (card) => card?.id ?? card?._id;
 
@@ -125,6 +126,12 @@ export default function CreditCardPaymentForm({
     creditLimit - outstandingBalance
   );
 
+  const enteredAmount = Number(formData.amount);
+  const hasValidAmount =
+    formData.amount.trim() !== "" &&
+    Number.isFinite(enteredAmount) &&
+    enteredAmount > 0;
+
   const updateField = (name, value) => {
     setFormData((previous) => ({
       ...previous,
@@ -157,10 +164,7 @@ export default function CreditCardPaymentForm({
     ) {
       nextErrors.amount =
         "Enter a valid payment amount greater than zero.";
-    } else if (
-      selectedCard &&
-      amount > outstandingBalance
-    ) {
+    } else if (selectedCard && amount > outstandingBalance) {
       nextErrors.amount =
         "Payment cannot exceed the outstanding balance.";
     }
@@ -221,39 +225,31 @@ export default function CreditCardPaymentForm({
   };
 
   return (
-    <form onSubmit={handleSubmit} noValidate className="space-y-6">
+    <form onSubmit={handleSubmit} noValidate className="space-y-5">
+
+      {/* Submit Error */}
       {submitError && (
         <div
           role="alert"
-          className="flex items-start gap-2 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700"
+          className="flex items-start gap-3 rounded-xl border border-red-200 bg-red-50 p-4 text-sm font-medium text-red-700"
         >
-          <AlertCircle size={17} className="mt-0.5 shrink-0" />
+          <AlertCircle size={18} className="mt-0.5 shrink-0" />
           {submitError}
         </div>
       )}
 
       {/* Card Selection */}
-      <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
-        <div className="flex items-center gap-3 border-b border-slate-100 px-5 py-4 sm:px-6">
-          <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-blue-50 text-blue-700">
-            <CreditCard size={21} />
-          </div>
-
-          <div>
-            <h2 className="font-bold text-slate-900">
-              Select Credit Card
-            </h2>
-            <p className="mt-0.5 text-xs text-slate-500">
-              Choose the card for which you made a payment.
-            </p>
-          </div>
-        </div>
-
-        <div className="p-5 sm:p-6">
-          <label htmlFor="payment-card" className={labelClass}>
-            Credit Card <span className="text-red-500">*</span>
-          </label>
-
+      <FormSection
+        icon={CreditCard}
+        title="Select Credit Card"
+        description="Choose the card for which you made a payment."
+        iconStyle="bg-violet-50 text-violet-700"
+      >
+        <Field
+          label="Credit Card"
+          required
+          error={errors.cardId}
+        >
           <select
             id="payment-card"
             value={formData.cardId}
@@ -261,12 +257,12 @@ export default function CreditCardPaymentForm({
               updateField("cardId", event.target.value)
             }
             disabled={loading || cards.length === 0}
-            className={inputClass}
+            className={getInputClass(errors.cardId)}
             aria-invalid={Boolean(errors.cardId)}
           >
             <option value="">Select a card</option>
 
-            {cards.map((card, index) => {
+            {cards.map((card) => {
               const cardId = getCardId(card);
 
               if (cardId == null) return null;
@@ -279,20 +275,40 @@ export default function CreditCardPaymentForm({
               );
             })}
           </select>
+        </Field>
 
-          {errors.cardId && (
-            <ErrorMessage message={errors.cardId} />
-          )}
+        {cards.length === 0 && (
+          <div className="mt-4 flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800">
+            <AlertCircle size={17} className="mt-0.5 shrink-0" />
+            No credit cards found. Add a credit card before recording
+            a payment.
+          </div>
+        )}
 
-          {cards.length === 0 && (
-            <p className="mt-2 text-sm text-amber-700">
-              No credit cards found. Add a credit card before recording
-              a payment.
-            </p>
-          )}
+        {selectedCard && (
+          <div className="mt-5 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-violet-100 bg-violet-50/60 p-4">
+              <div className="flex items-center gap-3">
+                <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-white text-violet-700 shadow-sm">
+                  <CreditCard size={19} />
+                </div>
 
-          {selectedCard && (
-            <div className="mt-5 grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div>
+                  <p className="text-sm font-bold text-slate-900">
+                    {selectedCard.cardName || "Credit Card"}
+                  </p>
+                  <p className="mt-0.5 text-xs text-slate-500">
+                    {selectedCard.bankName || "Bank"}
+                  </p>
+                </div>
+              </div>
+
+              <span className="rounded-full bg-emerald-100 px-3 py-1 text-[11px] font-bold text-emerald-700">
+                Selected
+              </span>
+            </div>
+
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <InfoCard
                 label="Outstanding Balance"
                 value={formatCurrency(
@@ -300,6 +316,7 @@ export default function CreditCardPaymentForm({
                   selectedCard.currency
                 )}
                 icon={Wallet}
+                accent="red"
               />
 
               <InfoCard
@@ -309,39 +326,31 @@ export default function CreditCardPaymentForm({
                   selectedCard.currency
                 )}
                 icon={CreditCard}
+                accent="green"
               />
             </div>
-          )}
-        </div>
-      </section>
+          </div>
+        )}
+      </FormSection>
 
       {/* Payment Details */}
-      <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
-        <div className="flex items-center gap-3 border-b border-slate-100 px-5 py-4 sm:px-6">
-          <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-emerald-50 text-emerald-700">
-            <IndianRupee size={21} />
-          </div>
+      <FormSection
+        icon={IndianRupee}
+        title="Payment Details"
+        description="Enter the amount and payment information."
+        iconStyle="bg-emerald-50 text-emerald-700"
+      >
+        <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
 
-          <div>
-            <h2 className="font-bold text-slate-900">
-              Payment Details
-            </h2>
-            <p className="mt-0.5 text-xs text-slate-500">
-              Enter the amount and payment information.
-            </p>
-          </div>
-        </div>
-
-        <div className="grid grid-cols-1 gap-5 p-5 sm:grid-cols-2 sm:p-6">
-          <div>
-            <label htmlFor="payment-amount" className={labelClass}>
-              Payment Amount <span className="text-red-500">*</span>
-            </label>
-
+          <Field
+            label="Payment Amount"
+            required
+            error={errors.amount}
+          >
             <div className="relative">
               <IndianRupee
                 size={17}
-                className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400"
+                className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400"
               />
 
               <input
@@ -355,35 +364,33 @@ export default function CreditCardPaymentForm({
                 }
                 placeholder="Enter amount"
                 disabled={loading || !selectedCard}
-                className={`${inputClass} pl-10`}
+                className={`${getInputClass(errors.amount)} pl-10`}
                 aria-invalid={Boolean(errors.amount)}
               />
             </div>
 
-            {errors.amount && (
-              <ErrorMessage message={errors.amount} />
-            )}
-
             {selectedCard && (
-              <p className="mt-1.5 text-xs text-slate-500">
+              <p className="mt-2 text-[11px] text-slate-500">
                 Maximum payable:{" "}
-                {formatCurrency(
-                  outstandingBalance,
-                  selectedCard.currency
-                )}
+                <span className="font-bold text-slate-700">
+                  {formatCurrency(
+                    outstandingBalance,
+                    selectedCard.currency
+                  )}
+                </span>
               </p>
             )}
-          </div>
+          </Field>
 
-          <div>
-            <label htmlFor="payment-date" className={labelClass}>
-              Payment Date <span className="text-red-500">*</span>
-            </label>
-
+          <Field
+            label="Payment Date"
+            required
+            error={errors.paymentDate}
+          >
             <div className="relative">
               <CalendarDays
                 size={17}
-                className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400"
+                className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400"
               />
 
               <input
@@ -395,139 +402,158 @@ export default function CreditCardPaymentForm({
                   updateField("paymentDate", event.target.value)
                 }
                 disabled={loading}
-                className={`${inputClass} pl-10`}
+                className={`${getInputClass(errors.paymentDate)} pl-10`}
                 aria-invalid={Boolean(errors.paymentDate)}
               />
             </div>
+          </Field>
 
-            {errors.paymentDate && (
-              <ErrorMessage message={errors.paymentDate} />
-            )}
+          <div className="sm:col-span-2">
+            <Field label="Payment Method">
+              <div className="relative">
+                <Landmark
+                  size={17}
+                  className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400"
+                />
+
+                <select
+                  id="payment-method"
+                  value={formData.paymentMethod}
+                  onChange={(event) =>
+                    updateField("paymentMethod", event.target.value)
+                  }
+                  disabled={loading}
+                  className={`${inputClass} pl-10`}
+                >
+                  <option value="Bank Transfer">Bank Transfer</option>
+                  <option value="UPI">UPI</option>
+                  <option value="Net Banking">Net Banking</option>
+                  <option value="Debit Card">Debit Card</option>
+                  <option value="Auto Debit">Auto Debit</option>
+                  <option value="Cash">Cash</option>
+                  <option value="Other">Other</option>
+                </select>
+              </div>
+            </Field>
           </div>
 
           <div className="sm:col-span-2">
-            <label htmlFor="payment-method" className={labelClass}>
-              Payment Method
-            </label>
-
-            <div className="relative">
-              <Landmark
-                size={17}
-                className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400"
-              />
-
-              <select
-                id="payment-method"
-                value={formData.paymentMethod}
+            <Field
+              label="Reference Number"
+              hint="Optional — UPI reference, bank transaction ID, etc."
+              error={errors.referenceNumber}
+            >
+              <input
+                id="payment-reference"
+                type="text"
+                value={formData.referenceNumber}
                 onChange={(event) =>
-                  updateField("paymentMethod", event.target.value)
+                  updateField("referenceNumber", event.target.value)
                 }
+                placeholder="Enter transaction reference"
                 disabled={loading}
-                className={`${inputClass} pl-10`}
-              >
-                <option value="Bank Transfer">Bank Transfer</option>
-                <option value="UPI">UPI</option>
-                <option value="Net Banking">Net Banking</option>
-                <option value="Debit Card">Debit Card</option>
-                <option value="Auto Debit">Auto Debit</option>
-                <option value="Cash">Cash</option>
-                <option value="Other">Other</option>
-              </select>
+                maxLength={100}
+                className={getInputClass(errors.referenceNumber)}
+                aria-invalid={Boolean(errors.referenceNumber)}
+              />
+            </Field>
+          </div>
+        </div>
+      </FormSection>
+
+      {/* Payment Preview */}
+      {selectedCard && hasValidAmount && (
+        <div className="rounded-2xl border border-emerald-100 bg-emerald-50/60 p-5">
+          <div className="flex items-center gap-2">
+            <CheckCircle2 size={18} className="text-emerald-700" />
+            <p className="text-sm font-bold text-emerald-900">
+              Payment Summary
+            </p>
+          </div>
+
+          <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <div className="rounded-xl bg-white p-4">
+              <p className="text-xs font-medium text-slate-500">
+                Payment Amount
+              </p>
+              <p className="mt-1 text-lg font-bold text-emerald-700">
+                {formatCurrency(enteredAmount, selectedCard.currency)}
+              </p>
+            </div>
+
+            <div className="rounded-xl bg-white p-4">
+              <p className="text-xs font-medium text-slate-500">
+                Balance After Payment
+              </p>
+              <p className="mt-1 text-lg font-bold text-slate-900">
+                {formatCurrency(
+                  Math.max(0, outstandingBalance - enteredAmount),
+                  selectedCard.currency
+                )}
+              </p>
             </div>
           </div>
 
-          <div className="sm:col-span-2">
-            <label htmlFor="payment-reference" className={labelClass}>
-              Reference Number
-              <span className="ml-1 font-normal text-slate-400">
-                (Optional)
-              </span>
-            </label>
-
-            <input
-              id="payment-reference"
-              type="text"
-              value={formData.referenceNumber}
-              onChange={(event) =>
-                updateField("referenceNumber", event.target.value)
-              }
-              placeholder="Enter transaction reference"
-              disabled={loading}
-              maxLength={100}
-              className={inputClass}
-              aria-invalid={Boolean(errors.referenceNumber)}
-            />
-
-            {errors.referenceNumber && (
-              <ErrorMessage message={errors.referenceNumber} />
-            )}
-          </div>
+          {enteredAmount > outstandingBalance && (
+            <p className="mt-3 text-xs font-medium text-red-600">
+              Amount exceeds the outstanding balance. Please correct it.
+            </p>
+          )}
         </div>
-      </section>
+      )}
 
       {/* Notes */}
-      <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
-        <div className="mb-4 flex items-center gap-3">
-          <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-violet-50 text-violet-700">
-            <FileText size={20} />
-          </div>
+      <FormSection
+        icon={FileText}
+        title="Payment Notes"
+        description="Add an optional note for your records."
+        iconStyle="bg-slate-100 text-slate-700"
+      >
+        <Field label="Notes" error={errors.notes}>
+          <textarea
+            id="payment-notes"
+            rows={4}
+            maxLength={500}
+            value={formData.notes}
+            onChange={(event) =>
+              updateField("notes", event.target.value)
+            }
+            placeholder="e.g. Monthly credit card bill payment"
+            disabled={loading}
+            className={`${getInputClass(errors.notes)} resize-y`}
+            aria-invalid={Boolean(errors.notes)}
+          />
 
-          <div>
-            <h2 className="font-bold text-slate-900">
-              Payment Notes
-            </h2>
-            <p className="mt-0.5 text-xs text-slate-500">
-              Add an optional note for your records.
-            </p>
-          </div>
+          <p className="mt-2 text-right text-[11px] text-slate-400">
+            {formData.notes.length}/500 characters
+          </p>
+        </Field>
+      </FormSection>
+
+      {/* Security Notice */}
+      <div className="flex items-start gap-3 rounded-xl border border-violet-100 bg-violet-50/70 p-4">
+        <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-white text-violet-700 shadow-sm">
+          <ShieldCheck size={19} />
         </div>
 
-        <label htmlFor="payment-notes" className={labelClass}>
-          Notes
-        </label>
-
-        <textarea
-          id="payment-notes"
-          rows={3}
-          maxLength={500}
-          value={formData.notes}
-          onChange={(event) =>
-            updateField("notes", event.target.value)
-          }
-          placeholder="e.g. Monthly credit card bill payment"
-          disabled={loading}
-          className={`${inputClass} resize-y`}
-          aria-invalid={Boolean(errors.notes)}
-        />
-
-        <p className="mt-1 text-right text-xs text-slate-400">
-          {formData.notes.length}/500
-        </p>
-
-        {errors.notes && (
-          <ErrorMessage message={errors.notes} />
-        )}
-      </section>
-
-      {/* Security Note */}
-      <div className="flex items-start gap-3 rounded-xl border border-blue-100 bg-blue-50 p-4">
-        <ShieldCheck
-          size={20}
-          className="mt-0.5 shrink-0 text-blue-700"
-        />
-        <p className="text-sm leading-6 text-blue-900">
-          Record only the payment details needed for expense tracking.
-          Never enter your card PIN, CVV or OTP.
-        </p>
+        <div>
+          <p className="text-sm font-bold text-slate-800">
+            Secure Payment Tracking
+          </p>
+          <p className="mt-1 text-xs leading-5 text-slate-600">
+            Record only payment details required for expense tracking.
+            Never enter your card PIN, CVV or OTP.
+          </p>
+        </div>
       </div>
 
       {/* Actions */}
-      <div className="flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
+      <div className="flex flex-col-reverse gap-3 border-t border-slate-200 pt-5 sm:flex-row sm:justify-end">
         <button
           type="button"
           onClick={resetForm}
           disabled={loading}
-          className="inline-flex items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-5 py-3 text-sm font-semibold text-slate-700 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-60"
+          className="inline-flex items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-5 py-3 text-sm font-bold text-slate-600 transition hover:border-slate-300 hover:bg-slate-50 hover:text-slate-900 disabled:cursor-not-allowed disabled:opacity-60"
         >
           <RotateCcw size={16} />
           Reset
@@ -536,25 +562,96 @@ export default function CreditCardPaymentForm({
         <button
           type="submit"
           disabled={loading || cards.length === 0}
-          className="inline-flex items-center justify-center gap-2 rounded-xl bg-blue-700 px-6 py-3 text-sm font-semibold text-white shadow-sm transition hover:bg-blue-800 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-60"
+          className="inline-flex items-center justify-center gap-2 rounded-xl bg-violet-700 px-6 py-3 text-sm font-bold text-white shadow-sm shadow-violet-700/20 transition hover:bg-violet-800 focus:outline-none focus:ring-2 focus:ring-violet-500 focus:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-60"
         >
-          <Save size={17} />
-          {loading ? "Saving..." : submitLabel}
+          {loading ? (
+            <>
+              <span className="h-4 w-4 animate-spin rounded-full border-2 border-white/30 border-t-white" />
+              Saving...
+            </>
+          ) : (
+            <>
+              <Save size={17} />
+              {submitLabel}
+            </>
+          )}
         </button>
       </div>
     </form>
   );
 }
 
-function InfoCard({ label, value, icon: Icon }) {
+/* Reusable Components */
+
+function FormSection({ icon: Icon, title, description, iconStyle, children }) {
   return (
-    <div className="rounded-xl border border-slate-100 bg-slate-50 p-4">
-      <div className="flex items-center gap-2 text-slate-500">
-        <Icon size={16} />
-        <span className="text-xs font-medium">{label}</span>
+    <section className="overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-[0_3px_18px_rgba(15,23,42,0.035)]">
+      <div className="flex items-center gap-3 border-b border-slate-100 px-5 py-4 sm:px-6">
+        <div className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${iconStyle}`}>
+          <Icon size={20} />
+        </div>
+
+        <div className="min-w-0">
+          <h2 className="text-sm font-bold text-slate-900">{title}</h2>
+          <p className="mt-0.5 text-xs text-slate-500">{description}</p>
+        </div>
       </div>
 
-      <p className="mt-2 break-words text-lg font-bold text-slate-900">
+      <div className="p-5 sm:p-6">{children}</div>
+    </section>
+  );
+}
+
+function Field({ label, required = false, error, hint, children }) {
+  return (
+    <div className="min-w-0">
+      <label
+        htmlFor={children?.props?.id}
+        className="text-xs font-bold uppercase tracking-[0.07em] text-slate-600"
+      >
+        {label}
+        {required && <span className="ml-1 text-red-500">*</span>}
+      </label>
+
+      {children}
+
+      {hint && !error && (
+        <p className="mt-1.5 text-[11px] text-slate-400">{hint}</p>
+      )}
+
+      {error && <ErrorMessage message={error} />}
+    </div>
+  );
+}
+
+function getInputClass(error) {
+  return `${inputClass} ${
+    error
+      ? "border-red-300 focus:border-red-500 focus:ring-red-500/10"
+      : ""
+  }`;
+}
+
+function InfoCard({ label, value, icon: Icon, accent = "violet" }) {
+  const styles = {
+    violet: "bg-violet-50 text-violet-700",
+    green: "bg-emerald-50 text-emerald-700",
+    red: "bg-rose-50 text-rose-700",
+  };
+
+  return (
+    <div className="rounded-xl border border-slate-100 bg-white p-4">
+      <div className="flex items-center gap-2">
+        <div className={`flex h-8 w-8 items-center justify-center rounded-lg ${styles[accent]}`}>
+          <Icon size={16} />
+        </div>
+
+        <span className="text-xs font-semibold text-slate-500">
+          {label}
+        </span>
+      </div>
+
+      <p className="mt-3 break-words text-lg font-bold text-slate-900">
         {value}
       </p>
     </div>
@@ -563,7 +660,7 @@ function InfoCard({ label, value, icon: Icon }) {
 
 function ErrorMessage({ message }) {
   return (
-    <p className="mt-1.5 flex items-start gap-1.5 text-xs text-red-600">
+    <p className="mt-1.5 flex items-start gap-1.5 text-xs font-medium text-red-600">
       <AlertCircle size={14} className="mt-0.5 shrink-0" />
       {message}
     </p>

@@ -9,6 +9,8 @@ import {
   AlertCircle,
   CloudUpload,
   ShieldCheck,
+  RefreshCw,
+  FileCheck2,
 } from "lucide-react";
 
 const MAX_FILE_SIZE = 10 * 1024 * 1024;
@@ -157,21 +159,32 @@ export default function StatementUpload({
   };
 
   return (
-    <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+    <section className="overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-[0_4px_24px_rgba(15,23,42,0.04)]">
       {/* Header */}
       <div className="flex items-start gap-3 border-b border-slate-100 p-5 sm:p-6">
-        <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-blue-50 text-blue-700">
-          <FileSpreadsheet size={24} />
+        <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-violet-50 text-violet-700">
+          <FileSpreadsheet size={23} />
         </div>
 
-        <div className="min-w-0">
-          <h2 className="text-lg font-bold text-slate-900">
+        <div className="min-w-0 flex-1">
+          <h2 className="text-lg font-bold tracking-tight text-slate-900">
             {title}
           </h2>
 
           <p className="mt-1 text-sm leading-6 text-slate-500">
             {description}
           </p>
+
+          <div className="mt-2 flex flex-wrap items-center gap-2">
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-2.5 py-1 text-[10px] font-bold uppercase tracking-wide text-emerald-700">
+              <ShieldCheck size={12} />
+              Secure upload
+            </span>
+
+            <span className="text-xs text-slate-400">
+              Maximum {safeMaxSizeMB} MB
+            </span>
+          </div>
         </div>
       </div>
 
@@ -187,82 +200,113 @@ export default function StatementUpload({
             setDragging(false);
           }}
           onDrop={handleDrop}
-          className={`rounded-2xl border-2 border-dashed p-6 text-center transition sm:p-10 ${
+          className={`relative overflow-hidden rounded-2xl border-2 border-dashed p-6 text-center transition-all duration-200 sm:p-10 ${
             dragging
-              ? "border-blue-500 bg-blue-50"
-              : "border-slate-200 bg-slate-50/70 hover:border-blue-300 hover:bg-blue-50/40"
-          } ${loading ? "pointer-events-none opacity-70" : ""}`}
+              ? "border-violet-500 bg-violet-50 shadow-inner"
+              : "border-slate-200 bg-slate-50/70 hover:border-violet-300 hover:bg-violet-50/40"
+          } ${loading ? "pointer-events-none opacity-60" : ""}`}
         >
-          <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-2xl bg-white text-blue-700 shadow-sm ring-1 ring-slate-100">
-            <CloudUpload size={30} />
+          <div className="pointer-events-none absolute -right-12 -top-12 h-36 w-36 rounded-full bg-violet-100/50 blur-3xl" />
+
+          <div className="relative">
+            <div
+              className={`mx-auto flex h-16 w-16 items-center justify-center rounded-2xl shadow-sm ring-1 transition ${
+                dragging
+                  ? "bg-violet-100 text-violet-700 ring-violet-200"
+                  : "bg-white text-violet-700 ring-slate-100"
+              }`}
+            >
+              <CloudUpload size={30} />
+            </div>
+
+            <h3 className="mt-5 text-base font-bold text-slate-900">
+              {dragging
+                ? "Drop your statement here"
+                : "Drag and drop your statement"}
+            </h3>
+
+            <p className="mt-2 text-sm text-slate-500">
+              or browse files from your computer
+            </p>
+
+            <button
+              type="button"
+              onClick={() => inputRef.current?.click()}
+              disabled={loading}
+              className="mt-5 inline-flex items-center justify-center gap-2 rounded-xl bg-violet-700 px-5 py-3 text-sm font-bold text-white shadow-sm shadow-violet-200 transition hover:bg-violet-800 focus:outline-none focus:ring-4 focus:ring-violet-500/20 disabled:cursor-not-allowed disabled:opacity-60"
+            >
+              <Upload size={17} />
+              Choose File
+            </button>
+
+            <input
+              ref={inputRef}
+              type="file"
+              accept={acceptedExtensions.join(",")}
+              onChange={handleInputChange}
+              disabled={loading}
+              className="hidden"
+              aria-label="Choose bank statement file"
+            />
+
+            <div className="mt-5 flex flex-wrap items-center justify-center gap-2">
+              {acceptedExtensions.map((extension) => (
+                <span
+                  key={extension}
+                  className="rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-bold uppercase text-slate-500"
+                >
+                  {extension.replace(".", "")}
+                </span>
+              ))}
+
+              <span className="text-xs text-slate-400">
+                Up to {safeMaxSizeMB} MB
+              </span>
+            </div>
           </div>
-
-          <h3 className="mt-4 text-base font-bold text-slate-900">
-            Drag and drop your statement
-          </h3>
-
-          <p className="mt-2 text-sm text-slate-500">
-            or browse files from your computer
-          </p>
-
-          <button
-            type="button"
-            onClick={() => inputRef.current?.click()}
-            disabled={loading}
-            className="mt-5 inline-flex items-center justify-center gap-2 rounded-xl bg-blue-700 px-5 py-3 text-sm font-semibold text-white transition hover:bg-blue-800 disabled:cursor-not-allowed disabled:opacity-60"
-          >
-            <Upload size={17} />
-            Choose File
-          </button>
-
-          <input
-            ref={inputRef}
-            type="file"
-            accept={acceptedExtensions.join(",")}
-            onChange={handleInputChange}
-            disabled={loading}
-            className="hidden"
-            aria-label="Choose bank statement file"
-          />
-
-          <p className="mt-4 text-xs text-slate-400">
-            {acceptedExtensions.join(", ").toUpperCase()} · Maximum{" "}
-            {safeMaxSizeMB} MB
-          </p>
         </div>
 
         {/* Selected file */}
         {selectedFile && (
-          <div className="flex flex-col gap-3 rounded-xl border border-blue-100 bg-blue-50/60 p-4 sm:flex-row sm:items-center">
-            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-white text-emerald-700 shadow-sm">
-              <FileText size={22} />
+          <div className="rounded-2xl border border-violet-100 bg-violet-50/40 p-4 sm:p-5">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex min-w-0 items-center gap-3">
+                <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl border border-slate-100 bg-white text-violet-700 shadow-sm">
+                  <FileText size={23} />
+                </div>
+
+                <div className="min-w-0">
+                  <p className="break-all text-sm font-bold text-slate-800">
+                    {selectedFile.name}
+                  </p>
+
+                  <p className="mt-1 text-xs text-slate-500">
+                    {formatFileSize(selectedFile.size)} · Statement file
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex items-center gap-2">
+                <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-2.5 py-1.5 text-xs font-bold text-emerald-700">
+                  <CheckCircle2 size={14} />
+                  Valid file
+                </span>
+
+                <button
+                  type="button"
+                  onClick={removeFile}
+                  disabled={loading}
+                  aria-label="Remove selected file"
+                  className="flex h-9 w-9 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-500 transition hover:border-rose-200 hover:bg-rose-50 hover:text-rose-600 disabled:opacity-50"
+                >
+                  <X size={17} />
+                </button>
+              </div>
             </div>
 
-            <div className="min-w-0 flex-1">
-              <p className="truncate text-sm font-semibold text-slate-800">
-                {selectedFile.name}
-              </p>
-
-              <p className="mt-1 text-xs text-slate-500">
-                {formatFileSize(selectedFile.size)} · CSV file
-              </p>
-            </div>
-
-            <div className="flex items-center gap-2">
-              <span className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-700">
-                <CheckCircle2 size={15} />
-                Valid file
-              </span>
-
-              <button
-                type="button"
-                onClick={removeFile}
-                disabled={loading}
-                aria-label="Remove selected file"
-                className="flex h-9 w-9 items-center justify-center rounded-lg text-slate-500 transition hover:bg-white hover:text-rose-600 disabled:opacity-50"
-              >
-                <X size={18} />
-              </button>
+            <div className="mt-4 flex items-center gap-2 border-t border-violet-100 pt-3 text-xs text-emerald-700">
+              <FileCheck2 size={14} />
+              File passed basic format and size validation.
             </div>
           </div>
         )}
@@ -271,10 +315,16 @@ export default function StatementUpload({
         {error && (
           <div
             role="alert"
-            className="flex items-start gap-2.5 rounded-xl border border-rose-200 bg-rose-50 p-3.5 text-sm text-rose-700"
+            className="flex items-start gap-3 rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-700"
           >
-            <AlertCircle size={18} className="mt-0.5 shrink-0" />
-            <p>{error}</p>
+            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-rose-100">
+              <AlertCircle size={17} />
+            </div>
+
+            <div className="min-w-0 flex-1">
+              <p className="font-bold">Upload issue</p>
+              <p className="mt-1 leading-5">{error}</p>
+            </div>
           </div>
         )}
 
@@ -282,22 +332,27 @@ export default function StatementUpload({
         {successMessage && (
           <div
             role="status"
-            className="flex items-start gap-2.5 rounded-xl border border-emerald-200 bg-emerald-50 p-3.5 text-sm text-emerald-700"
+            className="flex items-start gap-3 rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-700"
           >
-            <CheckCircle2 size={18} className="mt-0.5 shrink-0" />
-            <p>{successMessage}</p>
+            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-emerald-100">
+              <CheckCircle2 size={17} />
+            </div>
+
+            <div>
+              <p className="font-bold">Upload successful</p>
+              <p className="mt-1 leading-5">{successMessage}</p>
+            </div>
           </div>
         )}
 
         {/* Privacy note */}
-        <div className="flex items-start gap-3 rounded-xl border border-slate-100 bg-slate-50 p-4">
-          <ShieldCheck
-            size={20}
-            className="mt-0.5 shrink-0 text-slate-600"
-          />
+        <div className="flex items-start gap-3 rounded-xl border border-slate-100 bg-slate-50/80 p-4">
+          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-white text-slate-600 shadow-sm">
+            <ShieldCheck size={19} />
+          </div>
 
           <div>
-            <p className="text-sm font-semibold text-slate-800">
+            <p className="text-sm font-bold text-slate-800">
               Keep your financial data safe
             </p>
 
@@ -308,13 +363,13 @@ export default function StatementUpload({
           </div>
         </div>
 
-        {/* Action buttons */}
-        <div className="flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
+        {/* Actions */}
+        <div className="flex flex-col-reverse gap-3 border-t border-slate-100 pt-5 sm:flex-row sm:justify-end">
           <button
             type="button"
             onClick={removeFile}
             disabled={!selectedFile || loading}
-            className="rounded-xl border border-slate-200 bg-white px-5 py-3 text-sm font-semibold text-slate-700 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"
+            className="rounded-xl border border-slate-200 bg-white px-5 py-3 text-sm font-semibold text-slate-600 transition hover:border-slate-300 hover:bg-slate-50 hover:text-slate-900 disabled:cursor-not-allowed disabled:opacity-50"
           >
             Clear File
           </button>
@@ -323,11 +378,11 @@ export default function StatementUpload({
             type="button"
             onClick={handleUpload}
             disabled={!selectedFile || loading}
-            className="inline-flex items-center justify-center gap-2 rounded-xl bg-blue-700 px-6 py-3 text-sm font-semibold text-white shadow-sm transition hover:bg-blue-800 disabled:cursor-not-allowed disabled:opacity-50"
+            className="inline-flex items-center justify-center gap-2 rounded-xl bg-violet-700 px-6 py-3 text-sm font-bold text-white shadow-sm shadow-violet-200 transition hover:bg-violet-800 focus:outline-none focus:ring-4 focus:ring-violet-500/20 disabled:cursor-not-allowed disabled:opacity-50"
           >
             {loading ? (
               <>
-                <span className="h-4 w-4 animate-spin rounded-full border-2 border-white/40 border-t-white" />
+                <RefreshCw size={17} className="animate-spin" />
                 Processing...
               </>
             ) : (

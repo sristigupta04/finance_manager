@@ -15,35 +15,72 @@ const notificationRoutes = require("./routes/notificationRoute");
 const recurringTransactionRoutes = require("./routes/recurringTransactionRoute");
 const sharedExpenseRoutes = require("./routes/sharedExpenseRoutes");
 const savingRoutes = require("./routes/savingRoute");
+const bankAccountRoutes = require("./routes/bankAccountRoute");
+const bankTransactionRoutes = require("./routes/bankTransactionRoute");
+const transferRoutes = require("./routes/transferRoute");
+const creditCardRoutes = require("./routes/creditCardRoute");
+const bankStatementRoutes = require("./routes/bankStatementRoute");
+const reconciliationRoutes = require("./routes/reconciliationRoute");
 
+const requestLogger = require("./middleware/requestLogger");
+const { apiLimiter, authLimiter } = require("./middleware/rateLimit");
+const { startRecurringScheduler } = require("./utlils/recurringScheduler");
+
+// Initialize Express FIRST
 const app = express();
 const PORT = process.env.PORT || 5000;
 
 app.disable("x-powered-by");
 
-// Allowed frontend origins
-const allowedOrigins = (
-  process.env.CLIENT_URL || "http://localhost:5173"
-)
-  .split(",")
-  .map((origin) => origin.trim().replace(/\/$/, ""))
-  .filter(Boolean);
+// Basic security headers
+app.use((req, res, next) => {
+  res.setHeader("X-Content-Type-Options", "nosniff");
+  res.setHeader("X-Frame-Options", "DENY");
+  res.setHeader("Referrer-Policy", "strict-origin-when-cross-origin");
+  res.setHeader("Permissions-Policy", "camera=(), microphone=(), geolocation=()");
+  next();
+});
 
-// Middleware
+// Request logging
+app.use(requestLogger);
+
+// CORS configuration
+
+const allowedOrigins = [
+  "http://localhost:3000",
+  "http://127.0.0.1:3000",
+
+  "http://localhost:5173",
+  "http://127.0.0.1:5173",
+  "http://localhost:5174",
+  "http://127.0.0.1:5174",
+  "http://localhost:5175",
+  "http://127.0.0.1:5175",
+
+  ...(process.env.CLIENT_URL || "")
+    .split(",")
+    .map((origin) => origin.trim().replace(/\/$/, ""))
+    .filter(Boolean),
+];
+
+
 app.use(
   cors({
     origin: (origin, callback) => {
-      // Allow requests without Origin (Postman/server-to-server).
       if (!origin || allowedOrigins.includes(origin.replace(/\/$/, ""))) {
         return callback(null, true);
       }
 
+      console.error("Blocked CORS origin:", origin);
       return callback(new Error("Origin not allowed by CORS"));
     },
     credentials: true,
+    methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+    allowedHeaders: ["Content-Type", "Authorization"],
   })
 );
 
+// Body parsers
 app.use(express.json({ limit: "1mb" }));
 app.use(express.urlencoded({ extended: true }));
 
@@ -55,8 +92,11 @@ app.get("/", (req, res) => {
   });
 });
 
+// Rate limiting for all API routes
+app.use("/api/", apiLimiter);
+
 // API routes
-app.use("/api/auth", authRoutes);
+app.use("/api/auth", authLimiter, authRoutes);
 app.use("/api/transactions", transactionRoutes);
 app.use("/api/categories", categoryRoutes);
 app.use("/api/budget", budgetRoutes);
@@ -65,6 +105,12 @@ app.use("/api/notifications", notificationRoutes);
 app.use("/api/recurring-transactions", recurringTransactionRoutes);
 app.use("/api/shared-expenses", sharedExpenseRoutes);
 app.use("/api/saving-goals", savingRoutes);
+app.use("/api/bank-accounts", bankAccountRoutes);
+app.use("/api/bank-transactions", bankTransactionRoutes);
+app.use("/api/transfers", transferRoutes);
+app.use("/api/credit-cards", creditCardRoutes);
+app.use("/api/bank-statements", bankStatementRoutes);
+app.use("/api/reconciliation", reconciliationRoutes);
 
 // 404 handler
 app.use((req, res) => {
@@ -87,9 +133,7 @@ app.use((err, req, res, next) => {
   res.status(status).json({
     success: false,
     message:
-      status < 500
-        ? err.message
-        : "Internal server error.",
+      status < 500 ? err.message : "Internal server error.",
   });
 });
 
@@ -103,6 +147,9 @@ async function startServer() {
     await mongoose.connect(process.env.MONGO_URL);
 
     console.log("MongoDB Connected");
+
+    // Start the background worker that creates due recurring transactions.
+    startRecurringScheduler();
 
     app.listen(PORT, () => {
       console.log(`Finora server running on port ${PORT}`);

@@ -32,6 +32,15 @@ const savingSchema = new mongoose.Schema(
       default: null,
     },
 
+    // Each contribution is stored with the goal so history survives reloads.
+    contributions: [
+      {
+        amount: { type: Number, required: true, min: 0.01 },
+        date: { type: Date, default: Date.now },
+        note: { type: String, default: "", trim: true, maxlength: 500 },
+      },
+    ],
+
     user: {
       type: mongoose.Schema.Types.ObjectId,
       ref: "User",

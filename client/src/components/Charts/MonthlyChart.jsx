@@ -10,7 +10,14 @@ import {
   CartesianGrid,
   Legend,
 } from "recharts";
-import { CalendarRange } from "lucide-react";
+import {
+  CalendarRange,
+  TrendingUp,
+  TrendingDown,
+  Wallet,
+  PiggyBank,
+  Activity,
+} from "lucide-react";
 
 const formatCurrency = (value) =>
   new Intl.NumberFormat("en-IN", {
@@ -20,29 +27,50 @@ const formatCurrency = (value) =>
     maximumFractionDigits: 1,
   }).format(Number(value) || 0);
 
+const fullCurrency = (value) =>
+  new Intl.NumberFormat("en-IN", {
+    style: "currency",
+    currency: "INR",
+    maximumFractionDigits: 2,
+  }).format(Number(value) || 0);
+
 function getMonthKey(value) {
   if (!value) return null;
 
-  // YYYY-MM format ko directly handle karo.
   if (typeof value === "string") {
     const monthOnly = value.match(/^(\d{4})-(\d{2})$/);
 
     if (monthOnly) {
       const month = Number(monthOnly[2]);
+
       return month >= 1 && month <= 12 ? value : null;
     }
 
     const dateOnly = value.match(/^(\d{4})-(\d{2})-(\d{2})$/);
 
     if (dateOnly) {
-      const month = Number(dateOnly[2]);
-      const day = Number(dateOnly[3]);
+      const [, year, month, day] = dateOnly;
+      const monthNumber = Number(month);
+      const dayNumber = Number(day);
 
-      if (month < 1 || month > 12 || day < 1 || day > 31) {
+      const parsed = new Date(
+        Number(year),
+        monthNumber - 1,
+        dayNumber
+      );
+
+      if (
+        monthNumber < 1 ||
+        monthNumber > 12 ||
+        dayNumber < 1 ||
+        parsed.getFullYear() !== Number(year) ||
+        parsed.getMonth() !== monthNumber - 1 ||
+        parsed.getDate() !== dayNumber
+      ) {
         return null;
       }
 
-      return `${dateOnly[1]}-${dateOnly[2]}`;
+      return `${year}-${month}`;
     }
   }
 
@@ -68,6 +96,93 @@ function normalizeAmount(value) {
   const amount = Number(value);
 
   return Number.isFinite(amount) && amount > 0 ? amount : 0;
+}
+
+const CustomTooltip = ({ active, payload, label }) => {
+  if (!active || !payload?.length) return null;
+
+  const item = payload[0]?.payload;
+
+  if (!item) return null;
+
+  return (
+    <div className="min-w-[190px] rounded-xl border border-slate-100 bg-white p-3.5 shadow-xl">
+      <p className="mb-3 text-xs font-bold text-slate-700">
+        {formatMonth(item.monthKey)}
+      </p>
+
+      <div className="space-y-2">
+        <div className="flex items-center justify-between gap-4">
+          <span className="flex items-center gap-2 text-xs text-slate-500">
+            <span className="h-2 w-2 rounded-full bg-emerald-500" />
+            Income
+          </span>
+
+          <span className="text-xs font-bold text-emerald-700">
+            {fullCurrency(item.income)}
+          </span>
+        </div>
+
+        <div className="flex items-center justify-between gap-4">
+          <span className="flex items-center gap-2 text-xs text-slate-500">
+            <span className="h-2 w-2 rounded-full bg-violet-500" />
+            Expenses
+          </span>
+
+          <span className="text-xs font-bold text-violet-700">
+            {fullCurrency(item.expense)}
+          </span>
+        </div>
+
+        <div className="flex items-center justify-between gap-4 border-t border-slate-100 pt-2">
+          <span className="text-xs font-semibold text-slate-600">
+            Net savings
+          </span>
+
+          <span
+            className={`text-xs font-extrabold ${
+              item.savings >= 0
+                ? "text-emerald-700"
+                : "text-red-600"
+            }`}
+          >
+            {item.savings < 0 ? "-" : "+"}
+            {fullCurrency(Math.abs(item.savings))}
+          </span>
+        </div>
+      </div>
+    </div>
+  );
+};
+
+function ChartSkeleton() {
+  return (
+    <div className="mt-5 animate-pulse">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+        <div className="h-[76px] rounded-xl bg-slate-100" />
+        <div className="h-[76px] rounded-xl bg-slate-100" />
+        <div className="h-[76px] rounded-xl bg-slate-100" />
+      </div>
+
+      <div className="mt-6 flex h-[300px] items-end justify-around gap-3 px-5 pb-8">
+        {[55, 80, 45, 90, 65, 75].map((height, index) => (
+          <div
+            key={index}
+            className="flex flex-1 items-end justify-center gap-1"
+          >
+            <div
+              className="w-4 rounded-t-md bg-emerald-100"
+              style={{ height: `${height}%` }}
+            />
+            <div
+              className="w-4 rounded-t-md bg-violet-100"
+              style={{ height: `${height * 0.7}%` }}
+            />
+          </div>
+        ))}
+      </div>
+    </div>
+  );
 }
 
 export default function MonthlyChart({
@@ -139,161 +254,235 @@ export default function MonthlyChart({
       }));
   }, [transactions, data]);
 
-  const totalIncome = chartData.reduce(
-    (sum, item) => sum + item.income,
-    0
-  );
+  const {
+    totalIncome,
+    totalExpense,
+    netSavings,
+    hasData,
+    activeMonths,
+  } = useMemo(() => {
+    const income = chartData.reduce(
+      (sum, item) => sum + item.income,
+      0
+    );
 
-  const totalExpense = chartData.reduce(
-    (sum, item) => sum + item.expense,
-    0
-  );
+    const expense = chartData.reduce(
+      (sum, item) => sum + item.expense,
+      0
+    );
 
-  const netSavings = totalIncome - totalExpense;
-
-  const hasData = chartData.some(
-    (item) => item.income > 0 || item.expense > 0
-  );
+    return {
+      totalIncome: income,
+      totalExpense: expense,
+      netSavings: income - expense,
+      hasData: income > 0 || expense > 0,
+      activeMonths: chartData.length,
+    };
+  }, [chartData]);
 
   return (
-    <section className="h-full rounded-2xl border border-slate-200 bg-white p-5 shadow-sm transition-shadow hover:shadow-md sm:p-6">
+    <section className="h-full overflow-hidden rounded-2xl border border-slate-200/80 bg-white p-5 shadow-sm transition-all duration-300 hover:shadow-md sm:p-6">
+      {/* Header */}
       <div className="flex items-start justify-between gap-3">
         <div>
-          <h2 className="text-base font-bold text-slate-900">
-            Monthly Overview
-          </h2>
+          <div className="flex items-center gap-2">
+            <h2 className="text-base font-bold tracking-tight text-slate-900">
+              Monthly Overview
+            </h2>
+
+            <Activity size={16} className="text-violet-500" />
+          </div>
+
           <p className="mt-1 text-sm text-slate-500">
-            Compare income and expenses over the last six active months
+            Compare your monthly income and spending
           </p>
         </div>
 
-        <div className="rounded-xl bg-blue-50 p-2.5 text-blue-600">
-          <CalendarRange size={20} />
+        <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-violet-50 text-violet-600 ring-1 ring-violet-100">
+          <CalendarRange size={21} />
         </div>
       </div>
 
       {loading ? (
-        <div className="flex h-64 items-center justify-center">
-          <div className="h-8 w-8 animate-spin rounded-full border-4 border-blue-100 border-t-blue-600" />
-        </div>
+        <ChartSkeleton />
       ) : (
         <>
+          {/* Summary Cards */}
           <div className="mt-5 grid grid-cols-1 gap-3 sm:grid-cols-3">
-            <div className="rounded-xl bg-emerald-50 p-3.5">
-              <p className="text-xs font-medium text-emerald-700">
-                Total income
-              </p>
-              <p className="mt-1 text-lg font-bold text-emerald-800">
+            <div className="rounded-xl border border-emerald-100 bg-emerald-50/70 p-3.5 sm:p-4">
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-xs font-semibold text-emerald-700">
+                  Total income
+                </p>
+
+                <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-white/80 text-emerald-600">
+                  <TrendingUp size={15} />
+                </div>
+              </div>
+
+              <p className="mt-2 break-words text-lg font-extrabold text-emerald-800">
                 {formatCurrency(totalIncome)}
               </p>
             </div>
 
-            <div className="rounded-xl bg-red-50 p-3.5">
-              <p className="text-xs font-medium text-red-700">
-                Total expenses
-              </p>
-              <p className="mt-1 text-lg font-bold text-red-800">
+            <div className="rounded-xl border border-violet-100 bg-violet-50/70 p-3.5 sm:p-4">
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-xs font-semibold text-violet-700">
+                  Total expenses
+                </p>
+
+                <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-white/80 text-violet-600">
+                  <TrendingDown size={15} />
+                </div>
+              </div>
+
+              <p className="mt-2 break-words text-lg font-extrabold text-violet-800">
                 {formatCurrency(totalExpense)}
               </p>
             </div>
 
-            <div className="rounded-xl bg-blue-50 p-3.5">
-              <p className="text-xs font-medium text-blue-700">
-                Net savings
-              </p>
+            <div className="rounded-xl border border-slate-100 bg-slate-50/80 p-3.5 sm:p-4">
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-xs font-semibold text-slate-600">
+                  Net savings
+                </p>
+
+                <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-white text-slate-500">
+                  <PiggyBank size={15} />
+                </div>
+              </div>
+
               <p
-                className={`mt-1 text-lg font-bold ${
-                  netSavings >= 0 ? "text-blue-800" : "text-red-700"
+                className={`mt-2 break-words text-lg font-extrabold ${
+                  netSavings >= 0
+                    ? "text-emerald-700"
+                    : "text-red-600"
                 }`}
               >
-                {formatCurrency(netSavings)}
+                {netSavings < 0 ? "-" : ""}
+                {formatCurrency(Math.abs(netSavings))}
               </p>
             </div>
           </div>
 
           {!hasData ? (
-            <div className="flex h-64 flex-col items-center justify-center text-center">
-              <CalendarRange size={30} className="text-slate-300" />
+            /* Empty State */
+            <div className="flex min-h-[300px] flex-col items-center justify-center text-center">
+              <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-violet-50 text-violet-400">
+                <CalendarRange size={26} />
+              </div>
 
-              <p className="mt-3 text-sm font-semibold text-slate-700">
+              <p className="mt-4 text-sm font-bold text-slate-800">
                 No monthly data available
               </p>
 
-              <p className="mt-1 text-xs text-slate-500">
-                Add income and expenses to compare your monthly finances.
+              <p className="mt-1.5 max-w-[250px] text-xs leading-5 text-slate-500">
+                Add income and expense transactions to compare your monthly finances.
               </p>
             </div>
           ) : (
-            <div className="mt-6 h-[300px] w-full">
-              <ResponsiveContainer width="100%" height="100%">
-                <BarChart
-                  data={chartData}
-                  margin={{ top: 8, right: 8, left: -18, bottom: 0 }}
-                  barGap={5}
-                >
-                  <CartesianGrid
-                    stroke="#E2E8F0"
-                    strokeDasharray="4 4"
-                    vertical={false}
-                  />
+            <>
+              {/* Chart Heading */}
+              <div className="mt-6 flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <p className="text-sm font-bold text-slate-800">
+                    Financial performance
+                  </p>
 
-                  <XAxis
-                    dataKey="month"
-                    tick={{ fill: "#64748B", fontSize: 11 }}
-                    axisLine={false}
-                    tickLine={false}
-                    dy={10}
-                  />
+                  <p className="mt-1 text-xs text-slate-400">
+                    Income versus expenses
+                  </p>
+                </div>
 
-                  <YAxis
-                    tickFormatter={formatCurrency}
-                    tick={{ fill: "#64748B", fontSize: 10 }}
-                    axisLine={false}
-                    tickLine={false}
-                    width={60}
-                  />
+                <span className="rounded-lg bg-violet-50 px-2.5 py-1.5 text-[10px] font-bold uppercase tracking-wider text-violet-600">
+                  {activeMonths} active months
+                </span>
+              </div>
 
-                  <Tooltip
-                    formatter={(value, name) => [
-                      formatCurrency(value),
-                      name,
-                    ]}
-                    contentStyle={{
-                      borderRadius: 12,
-                      border: "1px solid #E2E8F0",
-                      boxShadow: "0 8px 24px rgba(15,23,42,0.08)",
-                      fontSize: 12,
+              {/* Chart */}
+              <div className="mt-4 h-[300px] w-full">
+                <ResponsiveContainer width="100%" height="100%">
+                  <BarChart
+                    data={chartData}
+                    margin={{
+                      top: 12,
+                      right: 8,
+                      left: -15,
+                      bottom: 4,
                     }}
-                  />
+                    barGap={5}
+                    barCategoryGap="24%"
+                  >
+                    <CartesianGrid
+                      stroke="#EAEAF1"
+                      strokeDasharray="4 5"
+                      vertical={false}
+                    />
 
-                  <Legend
-                    verticalAlign="bottom"
-                    iconType="circle"
-                    iconSize={8}
-                    wrapperStyle={{
-                      fontSize: 12,
-                      paddingTop: 16,
-                    }}
-                  />
+                    <XAxis
+                      dataKey="month"
+                      tick={{
+                        fill: "#94A3B8",
+                        fontSize: 10,
+                      }}
+                      axisLine={false}
+                      tickLine={false}
+                      dy={10}
+                    />
 
-                  <Bar
-                    dataKey="income"
-                    name="Income"
-                    fill="#16A34A"
-                    radius={[5, 5, 0, 0]}
-                    maxBarSize={32}
-                  />
+                    <YAxis
+                      tickFormatter={formatCurrency}
+                      tick={{
+                        fill: "#94A3B8",
+                        fontSize: 10,
+                      }}
+                      axisLine={false}
+                      tickLine={false}
+                      width={58}
+                      allowDecimals={false}
+                    />
 
-                  <Bar
-                    dataKey="expense"
-                    name="Expenses"
-                    fill="#2563EB"
-                    radius={[5, 5, 0, 0]}
-                    maxBarSize={32}
-                  />
-                </BarChart>
-              </ResponsiveContainer>
-            </div>
+                    <Tooltip
+                      content={<CustomTooltip />}
+                      cursor={{
+                        fill: "#F5F3FF",
+                        radius: 6,
+                      }}
+                    />
+
+                    <Legend
+                      verticalAlign="bottom"
+                      align="center"
+                      iconType="circle"
+                      iconSize={8}
+                      wrapperStyle={{
+                        fontSize: 11,
+                        color: "#64748B",
+                        paddingTop: 17,
+                      }}
+                    />
+
+                    <Bar
+                      dataKey="income"
+                      name="Income"
+                      fill="#10B981"
+                      radius={[5, 5, 0, 0]}
+                      maxBarSize={30}
+                      animationDuration={700}
+                    />
+
+                    <Bar
+                      dataKey="expense"
+                      name="Expenses"
+                      fill="#7C3AED"
+                      radius={[5, 5, 0, 0]}
+                      maxBarSize={30}
+                      animationDuration={700}
+                    />
+                  </BarChart>
+                </ResponsiveContainer>
+              </div>
+            </>
           )}
         </>
       )}

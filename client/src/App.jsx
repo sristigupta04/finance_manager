@@ -1,114 +1,102 @@
-
+import { lazy, Suspense } from "react";
 import { Routes, Route, Navigate, useLocation } from "react-router-dom";
 
 import { useAuth } from "./context/Authcontext";
-
 import AppLayout from "./components/layout/AppLayout";
 import Loader from "./components/common/Loader";
 
 // Authentication
-import Login from "./pages/Login";
-import Register from "./pages/Register";
-import ForgotPassword from "./pages/ForgotPassword";
-import ResetPassword from "./pages/ResetPassword";
+const Login = lazy(() => import("./pages/Login"));
+const Register = lazy(() => import("./pages/Register"));
+const ForgotPassword = lazy(() => import("./pages/ForgotPassword"));
+const ResetPassword = lazy(() => import("./pages/ResetPassword"));
 
 // Main pages
-import Dashboard from "./pages/Dashboard";
-import Transactions from "./pages/Transactions";
-import Budgets from "./pages/Budgets";
-import Reports from "./pages/Reports";
-import Profile from "./pages/Profile";
-import Settings from "./pages/Settings";
-import SavingGoals from "./pages/SavingGoals";
-import RecurringExpenses from "./pages/RecurringExpenses";
-import SharedExpenses from "./pages/SharedExpenses";
-import Notifications from "./pages/Notifications";
+const Dashboard = lazy(() => import("./pages/Dashboard"));
+const Transactions = lazy(() => import("./pages/Transactions"));
+const Budgets = lazy(() => import("./pages/Budgets"));
+const Reports = lazy(() => import("./pages/Reports"));
+const Profile = lazy(() => import("./pages/Profile"));
+const Settings = lazy(() => import("./pages/Settings"));
+const SavingGoals = lazy(() => import("./pages/SavingGoals"));
+const RecurringExpenses = lazy(() => import("./pages/RecurringExpenses"));
+const SharedExpenses = lazy(() => import("./pages/SharedExpenses"));
+const Notifications = lazy(() => import("./pages/Notifications"));
+const Categories = lazy(() => import("./pages/Categories"));
 
 // Banking
-import BankAccounts from "./pages/BankAccounts";
-import BankingDashboard from "./pages/banking/BankingDashboard";
-import AddBankAccount from "./pages/banking/AddBankAccount";
-import EditBankAccount from "./pages/banking/EditBankAccount";
-import BankAccountDetails from "./pages/banking/BankAccountDetails";
-import BankTransactions from "./pages/banking/BankTransactions";
-import CreditCards from "./pages/banking/CreditCards";
-import AddCreditCard from "./pages/banking/AddCreditCard";
-import EditCreditCard from "./pages/banking/EditCreditCard";
-import CreditCardDetails from "./pages/banking/CreditCardDetails";
-import BankStatements from "./pages/banking/BankStatements";
-import ImportStatement from "./pages/banking/ImportStatement";
-import MoneyTransfers from "./pages/banking/MoneyTransfers";
-import TransferDetails from "./pages/banking/TransferDetails";
-import Reconciliation from "./pages/banking/Reconciliation";
-import ReconciliationDetails from "./pages/banking/ReconciliationDetails";
+const BankAccounts = lazy(() => import("./pages/BankAccounts"));
+const BankingDashboard = lazy(() => import("./pages/banking/BankingDashboard"));
+const AddBankAccount = lazy(() => import("./pages/banking/AddBankAccount"));
+const EditBankAccount = lazy(() => import("./pages/banking/EditBankAccount"));
+const BankAccountDetails = lazy(() => import("./pages/banking/BankAccountDetails"));
+const BankTransactions = lazy(() => import("./pages/banking/BankTransactions"));
+const CreditCards = lazy(() => import("./pages/banking/CreditCards"));
+const AddCreditCard = lazy(() => import("./pages/banking/AddCreditCard"));
+const EditCreditCard = lazy(() => import("./pages/banking/EditCreditCard"));
+const CreditCardDetails = lazy(() => import("./pages/banking/CreditCardDetails"));
+const BankStatements = lazy(() => import("./pages/banking/BankStatements"));
+const ImportStatement = lazy(() => import("./pages/banking/ImportStatement"));
+const MoneyTransfers = lazy(() => import("./pages/banking/MoneyTransfers"));
+const TransferDetails = lazy(() => import("./pages/banking/TransferDetails"));
+const Reconciliation = lazy(() => import("./pages/banking/Reconciliation"));
+const ReconciliationDetails = lazy(() => import("./pages/banking/ReconciliationDetails"));
+const CreditCardPayment = lazy(() => import("./pages/banking/CreditCardPayment"));
 
 // Settings
-import ProfileSettings from "./pages/settings/ProfileSettings";
-import AppearanceSettings from "./pages/settings/AppearanceSettings";
-import NotificationSettings from "./pages/settings/NotificationSettings";
-import PreferencesSettings from "./pages/settings/PreferencesSettings";
-import PrivacySecuritySettings from "./pages/settings/PrivacySecuritySettings";
-import ContactSupport from "./pages/settings/ContactSupport";
+const ProfileSettings = lazy(() => import("./pages/settings/ProfileSettings"));
+const AppearanceSettings = lazy(() => import("./pages/settings/AppearanceSettings"));
+const NotificationSettings = lazy(() => import("./pages/settings/NotificationSettings"));
+const PreferencesSettings = lazy(() => import("./pages/settings/PreferencesSettings"));
+const PrivacySecuritySettings = lazy(() => import("./pages/settings/PrivacySecuritySettings"));
+const ContactSupport = lazy(() => import("./pages/settings/ContactSupport"));
 
 // Account management
-import AccountManagement from "./pages/settings/account/AccountManagement";
-import DeactivateAccount from "./pages/settings/account/DeactivateAccount";
-import DeleteAccount from "./pages/settings/account/DeleteAccount";
+const AccountManagement = lazy(() => import("./pages/settings/account/AccountManagement"));
+const DeactivateAccount = lazy(() => import("./pages/settings/account/DeactivateAccount"));
+const DeleteAccount = lazy(() => import("./pages/settings/account/DeleteAccount"));
 
 // 404
-import NotFound from "./pages/NotFound";
-// Protected Route
+const NotFound = lazy(() => import("./pages/NotFound"));
+
+function FullPageLoader({ text }) {
+  return (
+    <div className="flex min-h-screen items-center justify-center bg-[var(--finora-canvas)]">
+      <Loader text={text} />
+    </div>
+  );
+}
+
 function ProtectedRoute({ children }) {
   const { loading, isAuthenticated } = useAuth();
   const location = useLocation();
 
   if (loading) {
-    return (
-      <div className="flex min-h-screen items-center justify-center bg-slate-50">
-        <Loader text="Loading your account..." />
-      </div>
-    );
+    return <FullPageLoader text="Loading your account..." />;
   }
 
   if (!isAuthenticated) {
-    return (
-      <Navigate
-        to="/login"
-        replace
-        state={{ from: location }}
-      />
-    );
+    return <Navigate to="/login" replace state={{ from: location }} />;
   }
 
   return children;
 }
 
-// Guest Route
 function GuestRoute({ children }) {
   const { loading, isAuthenticated } = useAuth();
   const location = useLocation();
 
   if (loading) {
-    return (
-      <div className="flex min-h-screen items-center justify-center bg-slate-50">
-        <Loader text="Please wait..." />
-      </div>
-    );
+    return <FullPageLoader text="Please wait..." />;
   }
 
   if (isAuthenticated) {
-    return (
-      <Navigate
-        to={location.state?.from || "/dashboard"}
-        replace
-      />
-    );
+    return <Navigate to={location.state?.from || "/dashboard"} replace />;
   }
 
   return children;
 }
 
-// Protected Application Layout
 function ProtectedLayout() {
   return (
     <ProtectedRoute>
@@ -119,167 +107,104 @@ function ProtectedLayout() {
 
 export default function App() {
   return (
-    <Routes>
-      {/* Public Routes */}
-      <Route
-        path="/login"
-        element={
-          <GuestRoute>
-            <Login />
-          </GuestRoute>
-        }
-      />
+    <Suspense fallback={<FullPageLoader text="Loading Finora..." />}>
+      <Routes>
+        {/* Public routes */}
+        <Route
+          path="/login"
+          element={
+            <GuestRoute>
+              <Login />
+            </GuestRoute>
+          }
+        />
+        <Route
+          path="/register"
+          element={
+            <GuestRoute>
+              <Register />
+            </GuestRoute>
+          }
+        />
+        <Route path="/forgot-password" element={<ForgotPassword />} />
+        <Route path="/reset-password" element={<ResetPassword />} />
 
-      <Route
-        path="/register"
-        element={
-          <GuestRoute>
-            <Register />
-          </GuestRoute>
-        }
-      />
+        {/* Protected routes */}
+        <Route element={<ProtectedLayout />}>
+          <Route index element={<Navigate to="/dashboard" replace />} />
 
-      <Route path="/forgot-password" element={<ForgotPassword />} />
-      <Route path="/reset-password" element={<ResetPassword />} />
+          {/* Main pages */}
+          <Route path="/dashboard" element={<Dashboard />} />
+          <Route path="/transactions" element={<Transactions />} />
+          <Route path="/budgets" element={<Budgets />} />
+          <Route path="/reports" element={<Reports />} />
+          <Route path="/saving-goals" element={<SavingGoals />} />
+          <Route path="/recurring" element={<RecurringExpenses />} />
+          <Route path="/categories" element={<Categories />} />
+          <Route path="/shared-expenses" element={<SharedExpenses />} />
+          <Route path="/profile" element={<Profile />} />
+          <Route path="/notifications" element={<Notifications />} />
 
-      {/* Protected Routes */}
-      <Route element={<ProtectedLayout />}>
-        <Route index element={<Navigate to="/dashboard" replace />} />
+          {/* Banking */}
+          <Route path="/banking" element={<BankingDashboard />} />
 
-        {/* Main Pages */}
-        <Route path="/dashboard" element={<Dashboard />} />
-        <Route path="/transactions" element={<Transactions />} />
-        <Route path="/budgets" element={<Budgets />} />
-        <Route path="/reports" element={<Reports />} />
-        <Route path="/saving-goals" element={<SavingGoals />} />
-        <Route path="/recurring" element={<RecurringExpenses />} />
-        <Route path="/shared-expenses" element={<SharedExpenses />} />
-        <Route path="/profile" element={<Profile />} />
-        <Route path="/notifications" element={<Notifications />} />
+          {/* Bank accounts */}
+          <Route path="/bank-accounts" element={<BankAccounts />} />
+          <Route path="/banking/accounts/add" element={<AddBankAccount />} />
+          <Route path="/banking/accounts/:accountId" element={<BankAccountDetails />} />
+          <Route path="/banking/accounts/:accountId/edit" element={<EditBankAccount />} />
+          <Route path="/bank-accounts/add" element={<Navigate to="/banking/accounts/add" replace />} />
+          <Route path="/bank-accounts/:accountId" element={<BankAccountDetails />} />
+          <Route path="/bank-accounts/:accountId/edit" element={<EditBankAccount />} />
 
-        {/* Banking Dashboard */}
-        <Route path="/banking" element={<BankingDashboard />} />
+          {/* Bank transactions */}
+          <Route path="/bank-transactions" element={<BankTransactions />} />
 
-        {/* Bank Accounts */}
-        <Route path="/bank-accounts" element={<BankAccounts />} />
-        <Route path="/banking/accounts/add" element={<AddBankAccount />} />
-        <Route
-          path="/banking/accounts/:accountId"
-          element={<BankAccountDetails />}
-        />
-        <Route
-          path="/banking/accounts/:accountId/edit"
-          element={<EditBankAccount />}
-        />
+          {/* Credit cards */}
+          <Route path="/credit-cards" element={<CreditCards />} />
+          <Route path="/banking/credit-cards/add" element={<AddCreditCard />} />
+          <Route path="/banking/credit-cards/:cardId" element={<CreditCardDetails />} />
+          <Route path="/banking/credit-cards/:cardId/edit" element={<EditCreditCard />} />
+          <Route path="/credit-cards/add" element={<Navigate to="/banking/credit-cards/add" replace />} />
+          <Route path="/credit-cards/:cardId/payment" element={<CreditCardPayment />} />
+          <Route path="/credit-cards/:cardId" element={<CreditCardDetails />} />
+          <Route path="/credit-cards/:cardId/edit" element={<EditCreditCard />} />
 
-        {/* Bank Account URL compatibility */}
-        <Route
-          path="/bank-accounts/add"
-          element={<Navigate to="/banking/accounts/add" replace />}
-        />
+          {/* Bank statements */}
+          <Route path="/bank-statements" element={<BankStatements />} />
+          <Route path="/banking/statements/import" element={<ImportStatement />} />
+          <Route path="/bank-statements/import" element={<Navigate to="/banking/statements/import" replace />} />
 
-        {/* Bank Transactions */}
-        <Route path="/bank-transactions" element={<BankTransactions />} />
+          {/* Transfers */}
+          <Route path="/transfers" element={<MoneyTransfers />} />
+          <Route path="/banking/transfers/:transferId" element={<TransferDetails />} />
+          <Route path="/money-transfers" element={<Navigate to="/transfers" replace />} />
 
-        {/* Credit Cards */}
-        <Route path="/credit-cards" element={<CreditCards />} />
-        <Route
-          path="/banking/credit-cards/add"
-          element={<AddCreditCard />}
-        />
-        <Route
-          path="/banking/credit-cards/:cardId"
-          element={<CreditCardDetails />}
-        />
-        <Route
-          path="/banking/credit-cards/:cardId/edit"
-          element={<EditCreditCard />}
-        />
+          {/* Reconciliation */}
+          <Route path="/reconciliation" element={<Reconciliation />} />
+          <Route path="/banking/reconciliation/:reconciliationId" element={<ReconciliationDetails />} />
+          <Route path="/reconciliation/:reconciliationId" element={<ReconciliationDetails />} />
 
-        {/* Credit Card URL compatibility */}
-        <Route
-          path="/credit-cards/add"
-          element={<Navigate to="/banking/credit-cards/add" replace />}
-        />
+          {/* Settings */}
+          <Route path="/settings" element={<Settings />} />
+          <Route path="/settings/profile" element={<ProfileSettings />} />
+          <Route path="/settings/appearance" element={<AppearanceSettings />} />
+          <Route path="/settings/preferences" element={<PreferencesSettings />} />
+          <Route path="/settings/notifications" element={<NotificationSettings />} />
+          <Route path="/settings/privacy" element={<PrivacySecuritySettings />} />
+          <Route path="/settings/contact" element={<ContactSupport />} />
+          <Route path="/settings/help" element={<Navigate to="/settings/contact" replace />} />
+          <Route path="/help" element={<Navigate to="/settings/contact" replace />} />
 
-        {/* Bank Statements */}
-        <Route path="/bank-statements" element={<BankStatements />} />
-        <Route
-          path="/banking/statements/import"
-          element={<ImportStatement />}
-        />
+          {/* Account management */}
+          <Route path="/settings/account" element={<AccountManagement />} />
+          <Route path="/settings/account/deactivate" element={<DeactivateAccount />} />
+          <Route path="/settings/account/delete" element={<DeleteAccount />} />
+        </Route>
 
-        {/* Statement URL compatibility */}
-        <Route
-          path="/bank-statements/import"
-          element={<Navigate to="/banking/statements/import" replace />}
-        />
-
-        {/* Money Transfers */}
-        <Route path="/transfers" element={<MoneyTransfers />} />
-        <Route
-          path="/banking/transfers/:transferId"
-          element={<TransferDetails />}
-        />
-
-        {/* Transfer URL compatibility */}
-        <Route
-          path="/money-transfers"
-          element={<Navigate to="/transfers" replace />}
-        />
-
-        {/* Reconciliation */}
-        <Route path="/reconciliation" element={<Reconciliation />} />
-        <Route
-          path="/banking/reconciliation/:reconciliationId"
-          element={<ReconciliationDetails />}
-        />
-
-        {/* Settings */}
-        <Route path="/settings" element={<Settings />} />
-        <Route path="/settings/profile" element={<ProfileSettings />} />
-        <Route
-          path="/settings/appearance"
-          element={<AppearanceSettings />}
-        />
-        <Route
-          path="/settings/preferences"
-          element={<PreferencesSettings />}
-        />
-        <Route
-          path="/settings/notifications"
-          element={<NotificationSettings />}
-        />
-        <Route
-          path="/settings/privacy"
-          element={<PrivacySecuritySettings />}
-        />
-        <Route path="/settings/contact" element={<ContactSupport />} />
-
-        {/* Help URL compatibility */}
-        <Route
-          path="/settings/help"
-          element={<Navigate to="/settings/contact" replace />}
-        />
-        <Route
-          path="/help"
-          element={<Navigate to="/settings/contact" replace />}
-        />
-
-        {/* Account Management */}
-        <Route path="/settings/account" element={<AccountManagement />} />
-        <Route
-          path="/settings/account/deactivate"
-          element={<DeactivateAccount />}
-        />
-        <Route
-          path="/settings/account/delete"
-          element={<DeleteAccount />}
-        />
-      </Route>
-
-      {/* 404 */}
-      <Route path="*" element={<NotFound />} />
-    </Routes>
+        {/* 404 */}
+        <Route path="*" element={<NotFound />} />
+      </Routes>
+    </Suspense>
   );
 }

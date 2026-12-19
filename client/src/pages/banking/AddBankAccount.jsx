@@ -4,15 +4,14 @@ import { Link, useNavigate } from "react-router-dom";
 import {
   ArrowLeft,
   Building2,
-  Check,
+  CheckCircle2,
   Landmark,
   LockKeyhole,
   Plus,
   ShieldCheck,
-  Wallet,
 } from "lucide-react";
 
-const STORAGE_KEY = "expenseTrackerBankAccounts";
+import useBankAccount from "../../hooks/useBankAccount";
 
 const initialForm = {
   accountName: "",
@@ -30,7 +29,6 @@ const accountTypes = [
   "Current",
   "Salary",
   "Cash Wallet",
-  "Credit Card",
   "Fixed Deposit",
 ];
 
@@ -41,19 +39,7 @@ const currencies = [
   { value: "GBP", label: "GBP — British Pound (£)" },
 ];
 
-function readAccounts() {
-  try {
-    const data = JSON.parse(
-      localStorage.getItem(STORAGE_KEY) || "[]"
-    );
-
-    return Array.isArray(data) ? data : [];
-  } catch {
-    return [];
-  }
-}
-
-function formatMoney(amount, currency = "INR") {
+const formatMoney = (amount, currency = "INR") => {
   try {
     return new Intl.NumberFormat("en-IN", {
       style: "currency",
@@ -61,19 +47,21 @@ function formatMoney(amount, currency = "INR") {
       maximumFractionDigits: 2,
     }).format(Number(amount) || 0);
   } catch {
-    return `${currency} ${(Number(amount) || 0).toLocaleString("en-IN")}`;
+    return `${currency} ${Number(amount) || 0}`;
   }
-}
+};
 
 function Field({ label, name, required, error, children }) {
   return (
-    <div>
+    <div className="min-w-0">
       <label
         htmlFor={name}
         className="text-sm font-semibold text-slate-700"
       >
         {label}
-        {required && <span className="ml-1 text-rose-500">*</span>}
+        {required && (
+          <span className="ml-1 text-rose-500">*</span>
+        )}
       </label>
 
       {children}
@@ -90,13 +78,21 @@ function Field({ label, name, required, error, children }) {
 export default function AddBankAccount() {
   const navigate = useNavigate();
 
+  const {
+    accounts = [],
+    createAccount,
+    loading: hookLoading,
+    error: hookError,
+    clearError,
+  } = useBankAccount({ autoFetch: true });
+
   const [form, setForm] = useState(initialForm);
   const [errors, setErrors] = useState({});
-  const [success, setSuccess] = useState("");
+  const [success, setSuccess] = useState(false);
   const [saving, setSaving] = useState(false);
 
   const inputClass =
-    "mt-2 w-full rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm text-slate-800 outline-none transition placeholder:text-slate-400 focus:border-blue-500 focus:ring-4 focus:ring-blue-100";
+    "mt-2 w-full rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm text-slate-800 outline-none transition placeholder:text-slate-400 focus:border-violet-500 focus:ring-4 focus:ring-violet-100 disabled:cursor-not-allowed disabled:bg-slate-50";
 
   const openingBalance = Number(form.openingBalance) || 0;
 
@@ -119,7 +115,8 @@ export default function AddBankAccount() {
       submit: "",
     }));
 
-    setSuccess("");
+    setSuccess(false);
+    clearError?.();
   };
 
   const validateForm = () => {
@@ -145,181 +142,213 @@ export default function AddBankAccount() {
       nextErrors.openingBalance = "Enter a valid non-negative balance.";
     }
 
+    if (
+      form.openingBalance !== "" &&
+      Number(form.openingBalance) > 999999999999
+    ) {
+      nextErrors.openingBalance = "Balance is too large.";
+    }
+
+    if (
+      !Number.isFinite(Number(form.openingBalance)) ||
+      !Number.isFinite(Number(form.openingBalance) * 100) ||
+      !Number.isInteger(Number(form.openingBalance) * 100)
+    ) {
+      nextErrors.openingBalance =
+        "Enter a balance with maximum two decimal places.";
+    }
+
     setErrors(nextErrors);
     return Object.keys(nextErrors).length === 0;
   };
 
-  const handleSubmit = (event) => {
+  const handleSubmit = async (event) => {
     event.preventDefault();
-    setSuccess("");
+
+    if (saving) return;
+
+    setSuccess(false);
 
     if (!validateForm()) return;
 
+    clearError?.();
     setSaving(true);
 
     try {
-      const storedAccounts = readAccounts();
+      // Duplicate check against accounts fetched from backend.
+      const duplicate = accounts.some((account) => {
+        const existingBank = String(
+          account.bankName || ""
+        ).trim().toLowerCase();
 
-      const duplicate = storedAccounts.some(
-        (account) =>
-          String(account.bankName || "").trim().toLowerCase() ===
-            form.bankName.trim().toLowerCase() &&
-          String(account.accountNumber || "") === form.accountNumber
-      );
+        const existingNumber = String(
+          account.accountNumber ||
+          account.lastFourDigits ||
+          account.last4 ||
+          ""
+        ).replace(/\D/g, "").slice(-4);
+
+        return (
+          existingBank === form.bankName.trim().toLowerCase() &&
+          existingNumber === form.accountNumber
+        );
+      });
 
       if (duplicate) {
         setErrors({
           accountNumber:
             "An account with this bank and last four digits already exists.",
         });
-        setSaving(false);
         return;
       }
 
-      const account = {
-        id:
-          globalThis.crypto?.randomUUID?.() ||
-          `${Date.now()}-${Math.random().toString(16).slice(2)}`,
+      const balance = Number(form.openingBalance);
+
+      const payload = {
         accountName: form.accountName.trim(),
         bankName: form.bankName.trim(),
         accountType: form.accountType,
         accountNumber: form.accountNumber,
-        openingBalance,
-        currentBalance: openingBalance,
+        openingBalance: balance,
+        currentBalance: balance,
         currency: form.currency,
         status: form.status,
         notes: form.notes.trim(),
-        createdAt: new Date().toISOString(),
       };
 
-      localStorage.setItem(
-        STORAGE_KEY,
-        JSON.stringify([...storedAccounts, account])
-      );
+      await createAccount(payload);
 
-      setForm(initialForm);
+      setForm({ ...initialForm });
       setErrors({});
-      setSuccess("Bank account added successfully on this device.");
+      setSuccess(true);
     } catch (error) {
-      console.error("Unable to save bank account:", error);
-
       setErrors({
         submit:
-          "Could not save the account. Check your browser storage and try again.",
+          error?.response?.data?.message ||
+          error?.message ||
+          hookError ||
+          "Unable to save bank account. Please try again.",
       });
     } finally {
       setSaving(false);
     }
   };
 
+  const busy = saving || hookLoading;
+
   return (
-    <main className="min-h-screen bg-slate-50 px-4 py-6 sm:px-6 lg:px-8">
+    <main className="min-h-screen bg-[#f7f8fc] px-4 py-6 sm:px-6 lg:px-8">
       <div className="mx-auto max-w-5xl">
 
-        {/* Back Navigation */}
+        {/* Back navigation */}
         <button
           type="button"
           onClick={() => navigate(-1)}
-          className="mb-5 inline-flex items-center gap-2 text-sm font-semibold text-slate-600 transition hover:text-[#0D21A1]"
+          className="mb-6 inline-flex items-center gap-2 text-sm font-semibold text-slate-500 transition hover:text-violet-700"
         >
           <ArrowLeft size={17} />
           Back
         </button>
 
-        {/* Page Header */}
+        {/* Header */}
         <header className="mb-7">
-          <p className="text-sm font-semibold uppercase tracking-wider text-[#2563EB]">
-            Banking / Accounts
-          </p>
+          <div className="mb-2 flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-violet-600">
+            <span>Banking</span>
+            <span className="text-slate-300">/</span>
+            <span>Accounts</span>
+          </div>
 
-          <h1 className="mt-2 text-2xl font-extrabold tracking-tight text-slate-900 sm:text-3xl">
+          <h1 className="text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl">
             Add Bank Account
           </h1>
 
           <p className="mt-2 max-w-2xl text-sm leading-6 text-slate-500">
-            Add a bank account, cash wallet or deposit to organize
-            your money in one place.
+            Add your bank account or cash wallet to manage
+            your finances in one place.
           </p>
         </header>
 
-        {/* Live Account Preview */}
-        <section className="relative mb-6 overflow-hidden rounded-2xl bg-gradient-to-br from-[#03045E] via-[#023E8A] to-[#2563EB] p-6 text-white shadow-lg sm:p-8">
-          <div className="pointer-events-none absolute -right-16 -top-16 h-64 w-64 rounded-full border border-white/10" />
-          <div className="pointer-events-none absolute -right-5 -top-5 h-40 w-40 rounded-full border border-white/10" />
-
-          <div className="relative">
-            <div className="flex items-center gap-2 text-blue-100">
-              <Landmark size={17} />
-              <p className="text-sm font-medium">
-                New account preview
-              </p>
+        {/* Success message */}
+        {success && (
+          <div
+            role="status"
+            className="mb-5 flex flex-col gap-3 rounded-xl border border-emerald-200 bg-emerald-50 p-4 sm:flex-row sm:items-center sm:justify-between"
+          >
+            <div className="flex items-center gap-2 text-sm font-semibold text-emerald-800">
+              <CheckCircle2 size={19} />
+              Bank account added successfully.
             </div>
 
-            <h2 className="mt-4 break-words text-2xl font-bold">
-              {form.accountName || "Your account nickname"}
-            </h2>
+            <Link
+              to="/bank-accounts"
+              className="text-sm font-semibold text-emerald-800 underline underline-offset-4"
+            >
+              View accounts
+            </Link>
+          </div>
+        )}
 
-            <p className="mt-2 text-sm text-blue-100">
-              {form.bankName || "Bank or provider name"}
-              {form.accountNumber
-                ? ` · •••• ${form.accountNumber}`
-                : ""}
-            </p>
+        {/* Live preview */}
+        <section className="mb-6 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-7">
+          <div className="flex items-center justify-between gap-3">
+            <div className="flex items-center gap-2 text-sm font-semibold text-slate-600">
+              <Landmark size={18} className="text-violet-600" />
+              Account preview
+            </div>
 
-            <div className="mt-8 flex flex-wrap items-end justify-between gap-5">
-              <div>
-                <p className="text-xs text-blue-100">
-                  Opening balance
-                </p>
+            <span className="rounded-full bg-violet-50 px-3 py-1 text-xs font-semibold text-violet-700">
+              {form.status}
+            </span>
+          </div>
 
-                <p className="mt-1 break-words text-2xl font-extrabold">
-                  {previewBalance}
-                </p>
-              </div>
+          <div className="mt-6 flex flex-col justify-between gap-6 sm:flex-row sm:items-end">
+            <div className="min-w-0">
+              <h2 className="break-words text-xl font-bold text-slate-900 sm:text-2xl">
+                {form.accountName || "Your account nickname"}
+              </h2>
 
-              <span className="rounded-full border border-white/30 bg-white/10 px-3 py-1.5 text-xs font-semibold">
+              <p className="mt-2 text-sm text-slate-500">
+                {form.bankName || "Bank or provider name"}
+                {form.accountNumber
+                  ? ` · •••• ${form.accountNumber}`
+                  : ""}
+              </p>
+
+              <span className="mt-4 inline-flex rounded-lg bg-slate-100 px-3 py-1.5 text-xs font-semibold text-slate-600">
                 {form.accountType}
               </span>
+            </div>
+
+            <div className="sm:text-right">
+              <p className="text-xs font-medium text-slate-400">
+                Opening balance
+              </p>
+
+              <p className="mt-1 break-words text-2xl font-bold tracking-tight text-slate-900">
+                {previewBalance}
+              </p>
             </div>
           </div>
         </section>
 
-        {/* Account Form */}
+        {/* Form */}
         <form
           onSubmit={handleSubmit}
           noValidate
           className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-8"
         >
-          {success && (
+          {(errors.submit || hookError) && (
             <div
-              role="status"
-              className="mb-6 flex flex-col gap-3 rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-800 sm:flex-row sm:items-center sm:justify-between"
+              role="alert"
+              className="mb-5 rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-700"
             >
-              <div className="flex items-center gap-2 font-medium">
-                <Check size={18} />
-                {success}
-              </div>
-
-              <Link
-                to="/bank-accounts"
-                className="font-semibold underline underline-offset-2"
-              >
-                View accounts
-              </Link>
+              {errors.submit || hookError}
             </div>
           )}
 
-          {errors.submit && (
-            <p
-              role="alert"
-              className="mb-5 rounded-xl bg-rose-50 p-3 text-sm text-rose-700"
-            >
-              {errors.submit}
-            </p>
-          )}
-
-          <div className="mb-6 flex items-center gap-3 border-b border-slate-100 pb-5">
-            <div className="rounded-xl bg-blue-50 p-2.5 text-[#0D21A1]">
+          {/* Section heading */}
+          <div className="mb-7 flex items-center gap-3 border-b border-slate-100 pb-5">
+            <div className="rounded-xl bg-violet-50 p-3 text-violet-700">
               <Building2 size={21} />
             </div>
 
@@ -327,9 +356,8 @@ export default function AddBankAccount() {
               <h2 className="font-bold text-slate-900">
                 Account Information
               </h2>
-
-              <p className="text-xs text-slate-500">
-                Enter the details needed to identify this account.
+              <p className="mt-1 text-xs text-slate-500">
+                Enter your account details below.
               </p>
             </div>
           </div>
@@ -351,6 +379,7 @@ export default function AddBankAccount() {
                 placeholder="e.g. My Savings"
                 maxLength={50}
                 className={inputClass}
+                disabled={busy}
                 aria-invalid={Boolean(errors.accountName)}
               />
             </Field>
@@ -370,6 +399,7 @@ export default function AddBankAccount() {
                 placeholder="e.g. SBI, HDFC, Cash"
                 maxLength={60}
                 className={inputClass}
+                disabled={busy}
                 aria-invalid={Boolean(errors.bankName)}
               />
             </Field>
@@ -385,6 +415,7 @@ export default function AddBankAccount() {
                 value={form.accountType}
                 onChange={updateField}
                 className={inputClass}
+                disabled={busy}
               >
                 {accountTypes.map((type) => (
                   <option key={type} value={type}>
@@ -422,15 +453,17 @@ export default function AddBankAccount() {
                     submit: "",
                   }));
 
-                  setSuccess("");
+                  setSuccess(false);
+                  clearError?.();
                 }}
                 placeholder="1234"
                 className={inputClass}
+                disabled={busy}
                 aria-invalid={Boolean(errors.accountNumber)}
               />
 
-              <p className="mt-1 text-xs text-slate-500">
-                For privacy, enter only the last four digits.
+              <p className="mt-1.5 text-xs text-slate-400">
+                Enter only the last four digits.
               </p>
             </Field>
 
@@ -450,6 +483,7 @@ export default function AddBankAccount() {
                 onChange={updateField}
                 placeholder="0.00"
                 className={inputClass}
+                disabled={busy}
                 aria-invalid={Boolean(errors.openingBalance)}
               />
             </Field>
@@ -461,6 +495,7 @@ export default function AddBankAccount() {
                 value={form.currency}
                 onChange={updateField}
                 className={inputClass}
+                disabled={busy}
               >
                 {currencies.map((currency) => (
                   <option
@@ -480,6 +515,7 @@ export default function AddBankAccount() {
                 value={form.status}
                 onChange={updateField}
                 className={inputClass}
+                disabled={busy}
               >
                 <option value="Active">Active</option>
                 <option value="Archived">Archived</option>
@@ -495,50 +531,52 @@ export default function AddBankAccount() {
                 rows={3}
                 maxLength={500}
                 placeholder="Add a note about this account..."
-                className={inputClass}
+                className={`${inputClass} resize-y`}
+                disabled={busy}
               />
             </Field>
           </div>
 
-          {/* Security Note */}
-          <div className="mt-7 flex items-start gap-3 rounded-xl border border-blue-100 bg-blue-50 p-4">
+          {/* Security information */}
+          <div className="mt-7 flex items-start gap-3 rounded-xl border border-slate-200 bg-slate-50 p-4">
             <LockKeyhole
               size={19}
-              className="mt-0.5 shrink-0 text-[#0D21A1]"
+              className="mt-0.5 shrink-0 text-violet-600"
             />
 
             <div>
-              <p className="text-sm font-semibold text-blue-950">
+              <p className="text-sm font-semibold text-slate-800">
                 Protect your banking information
               </p>
 
-              <p className="mt-1 text-xs leading-5 text-blue-900/75">
-                Save only the last four digits. Never enter your full
-                account number, banking password, PIN or OTP.
+              <p className="mt-1 text-xs leading-5 text-slate-500">
+                Never enter your complete account number,
+                banking password, PIN or OTP. Only the last
+                four digits are required.
               </p>
             </div>
           </div>
 
-          {/* Form Actions */}
+          {/* Actions */}
           <div className="mt-8 flex flex-col-reverse gap-3 border-t border-slate-100 pt-6 sm:flex-row sm:justify-end">
             <button
               type="button"
               onClick={() => navigate(-1)}
-              disabled={saving}
-              className="rounded-xl border border-slate-200 px-5 py-3 text-sm font-semibold text-slate-700 transition hover:bg-slate-50 disabled:opacity-50"
+              disabled={busy}
+              className="rounded-xl border border-slate-200 px-5 py-3 text-sm font-semibold text-slate-600 transition hover:bg-slate-50 disabled:opacity-50"
             >
               Cancel
             </button>
 
             <button
               type="submit"
-              disabled={saving}
-              className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#0D21A1] px-6 py-3 text-sm font-semibold text-white shadow-sm transition hover:bg-[#03045E] disabled:cursor-not-allowed disabled:opacity-60"
+              disabled={busy}
+              className="inline-flex items-center justify-center gap-2 rounded-xl bg-violet-600 px-6 py-3 text-sm font-semibold text-white transition hover:bg-violet-700 disabled:cursor-not-allowed disabled:opacity-60"
             >
-              {saving ? (
+              {busy ? (
                 <>
                   <span className="h-4 w-4 animate-spin rounded-full border-2 border-white/30 border-t-white" />
-                  Saving...
+                  Saving account...
                 </>
               ) : (
                 <>
@@ -550,10 +588,10 @@ export default function AddBankAccount() {
           </div>
         </form>
 
-        <div className="mt-4 flex items-start gap-2 text-xs leading-5 text-slate-500">
-          <ShieldCheck size={15} className="mt-0.5 shrink-0" />
-          Demo storage: this form saves data in this browser only. It does
-          not connect to your bank or save the account to the server.
+        {/* Footer */}
+        <div className="mt-4 flex items-center gap-2 text-xs text-slate-400">
+          <ShieldCheck size={15} />
+          Your account details are submitted through the Finora backend API.
         </div>
       </div>
     </main>

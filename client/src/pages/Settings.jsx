@@ -132,7 +132,7 @@ export default function Settings() {
 
         {/* Profile overview */}
         <section className="mb-8 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
-          <div className="h-2 bg-gradient-to-r from-[#03045E] via-[#0D21A1] to-[#2563EB]" />
+          <div className="h-1.5 bg-emerald-600" />
 
           <div className="flex flex-col gap-4 p-5 sm:flex-row sm:items-center sm:justify-between sm:p-6">
             <div className="flex min-w-0 items-center gap-4">
@@ -151,7 +151,7 @@ export default function Settings() {
             <button
               type="button"
               onClick={() => navigate("/settings/profile")}
-              className="inline-flex shrink-0 items-center justify-center gap-2 rounded-xl bg-[#0D21A1] px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-[#03045E] focus:outline-none focus:ring-2 focus:ring-blue-300"
+              className="finora-btn finora-btn-primary shrink-0"
             >
               Edit profile
               <ChevronRight size={16} />
@@ -208,12 +208,12 @@ export default function Settings() {
                           : ""
                       }`}
                     >
-                      <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-blue-50 text-[#0D21A1] transition group-hover:bg-[#0D21A1] group-hover:text-white">
+                      <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-emerald-50 text-emerald-700 transition group-hover:bg-emerald-700 group-hover:text-white">
                         <Icon size={21} strokeWidth={1.8} />
                       </div>
 
                       <div className="min-w-0 flex-1">
-                        <h4 className="font-semibold text-slate-800 transition group-hover:text-[#0D21A1]">
+                        <h4 className="font-semibold text-slate-800 transition group-hover:text-emerald-800">
                           {item.title}
                         </h4>
 

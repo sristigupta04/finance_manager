@@ -5,6 +5,11 @@ const Transaction = require("../models/Transaction");
 function getNextDueDate(date, frequency) {
   const next = new Date(date);
 
+  if (frequency === "daily") {
+    next.setDate(next.getDate() + 1);
+    return next;
+  }
+
   if (frequency === "weekly") {
     next.setDate(next.getDate() + 7);
     return next;

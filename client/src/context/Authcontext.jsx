@@ -17,19 +17,24 @@ import {
 
 const AuthContext = createContext(null);
 
-export function AuthProvider({ children }) {
-  const [user, setUser] = useState(() => {
-    try {
-      return checkAuthentication() ? getCurrentUser() : null;
-    } catch (error) {
-      console.error("Session restoration failed:", error);
+const getStoredUser = () => {
+  try {
+    if (!checkAuthentication()) {
       return null;
     }
-  });
 
+    return getCurrentUser() || null;
+  } catch (error) {
+    console.error("Session restoration failed:", error);
+    return null;
+  }
+};
+
+export function AuthProvider({ children }) {
+  const [user, setUser] = useState(getStoredUser);
   const [loading, setLoading] = useState(false);
 
-  // Synchronize expired sessions with React state
+  // Handle expired sessions.
   useEffect(() => {
     const handleSessionExpired = () => {
       setUser(null);
@@ -49,12 +54,20 @@ export function AuthProvider({ children }) {
     };
   }, []);
 
-  // Login
+  // Login.
   const login = useCallback(async (email, password) => {
+    if (loading) {
+      return {
+        success: false,
+        message: "Login is already in progress.",
+      };
+    }
+
     setLoading(true);
 
     try {
       const loggedInUser = await loginService(email, password);
+
       const currentUser = loggedInUser || getCurrentUser();
 
       if (!currentUser || !checkAuthentication()) {
@@ -85,51 +98,65 @@ export function AuthProvider({ children }) {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [loading]);
 
-  // Logout
-  const logout = useCallback(() => {
+  // Logout.
+  const logout = useCallback(async () => {
     try {
-      logoutService();
+      await logoutService();
+    } catch (error) {
+      console.error("Logout request failed:", error);
     } finally {
       setUser(null);
       setLoading(false);
     }
   }, []);
 
-  // Refresh user
+  // Refresh authenticated user.
   const refreshUser = useCallback(() => {
     try {
-      const currentUser = checkAuthentication()
-        ? getCurrentUser()
-        : null;
+      const currentUser = getStoredUser();
 
-      setUser(currentUser || null);
+      setUser(currentUser);
 
-      return currentUser || null;
+      return currentUser;
     } catch (error) {
       console.error("Unable to refresh user:", error);
       setUser(null);
+
       return null;
     }
   }, []);
 
-  // Update user
+  // Update user information in React state.
   const updateUser = useCallback((updatedUser) => {
-    if (!updatedUser || typeof updatedUser !== "object") {
+    if (
+      !updatedUser ||
+      typeof updatedUser !== "object" ||
+      Array.isArray(updatedUser)
+    ) {
       return;
     }
 
-    setUser((previousUser) => ({
-      ...(previousUser || {}),
-      ...updatedUser,
-    }));
+    setUser((previousUser) => {
+      if (!previousUser) {
+        return previousUser;
+      }
+
+      return {
+        ...previousUser,
+        ...updatedUser,
+      };
+    });
   }, []);
 
-  const isAuthenticated = useMemo(
-    () => Boolean(user) && checkAuthentication(),
-    [user]
-  );
+  const isAuthenticated = useMemo(() => {
+    try {
+      return Boolean(user) && Boolean(checkAuthentication());
+    } catch {
+      return false;
+    }
+  }, [user]);
 
   const value = useMemo(
     () => ({

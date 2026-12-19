@@ -1,5 +1,5 @@
 
-import { useEffect, useState } from "react";
+import { useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import {
   ArrowLeft,
@@ -28,11 +28,11 @@ const defaults = {
 };
 
 const currencyOptions = [
-  { value: "INR", label: "INR — Indian Rupee", symbol: "₹" },
-  { value: "USD", label: "USD — US Dollar", symbol: "$" },
-  { value: "EUR", label: "EUR — Euro", symbol: "€" },
-  { value: "GBP", label: "GBP — British Pound", symbol: "£" },
-  { value: "JPY", label: "JPY — Japanese Yen", symbol: "¥" },
+  { value: "INR", label: "INR — Indian Rupee" },
+  { value: "USD", label: "USD — US Dollar" },
+  { value: "EUR", label: "EUR — Euro" },
+  { value: "GBP", label: "GBP — British Pound" },
+  { value: "JPY", label: "JPY — Japanese Yen" },
 ];
 
 const dateOptions = [
@@ -47,21 +47,24 @@ const numberOptions = [
   { value: "de-DE", label: "European — 123.456,78" },
 ];
 
+const inputClass =
+  "w-full rounded-xl border border-slate-200 bg-white px-3.5 py-3 text-sm text-slate-700 outline-none transition focus:border-violet-500 focus:ring-4 focus:ring-violet-50";
+
 function readPreferences() {
   try {
     const saved = JSON.parse(
       localStorage.getItem(STORAGE_KEY) || "{}"
     );
 
+    const stored = saved.preferences || {};
+
     return {
       ...defaults,
-      ...(saved.preferences || {}),
+      ...stored,
       currency:
-        saved.preferences?.currency ||
-        saved.currency ||
-        defaults.currency,
+        stored.currency || saved.currency || defaults.currency,
       dateFormat:
-        saved.preferences?.dateFormat ||
+        stored.dateFormat ||
         saved.dateFormat ||
         defaults.dateFormat,
     };
@@ -70,11 +73,16 @@ function readPreferences() {
   }
 }
 
-function PreferenceRow({ icon: Icon, title, description, children }) {
+function PreferenceRow({
+  icon: Icon,
+  title,
+  description,
+  children,
+}) {
   return (
     <div className="flex flex-col gap-4 border-b border-slate-100 py-5 last:border-0 sm:flex-row sm:items-center sm:justify-between">
       <div className="flex items-start gap-3">
-        <div className="rounded-xl bg-blue-50 p-2.5 text-blue-800">
+        <div className="rounded-xl bg-violet-50 p-2.5 text-violet-700">
           <Icon size={20} />
         </div>
 
@@ -101,8 +109,8 @@ function Toggle({ checked, onChange, label }) {
       aria-label={label}
       aria-checked={checked}
       onClick={() => onChange(!checked)}
-      className={`relative h-6 w-11 rounded-full transition ${
-        checked ? "bg-blue-700" : "bg-slate-300"
+      className={`relative h-6 w-11 rounded-full transition focus:outline-none focus:ring-4 focus:ring-violet-100 ${
+        checked ? "bg-violet-600" : "bg-slate-300"
       }`}
     >
       <span
@@ -118,12 +126,11 @@ function SelectField({ label, value, onChange, children }) {
   return (
     <label className="block">
       <span className="sr-only">{label}</span>
-
       <select
         aria-label={label}
         value={value}
         onChange={(event) => onChange(event.target.value)}
-        className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-3 text-sm text-slate-700 outline-none transition focus:border-blue-500 focus:ring-4 focus:ring-blue-50"
+        className={inputClass}
       >
         {children}
       </select>
@@ -133,35 +140,22 @@ function SelectField({ label, value, onChange, children }) {
 
 function formatPreviewAmount(preferences) {
   try {
-    const formatter = new Intl.NumberFormat(
-      preferences.numberFormat,
-      {
-        style: preferences.compactNumbers ? "decimal" : "currency",
-        ...(preferences.compactNumbers
-          ? {
-              notation: "compact",
-              maximumFractionDigits: 1,
-            }
-          : {
-              currency: preferences.currency,
-              minimumFractionDigits: preferences.showDecimals ? 2 : 0,
-              maximumFractionDigits: preferences.showDecimals ? 2 : 0,
-            }),
-      }
-    );
-
-    const result = formatter.format(123456.78);
+    const options = {
+      style: "currency",
+      currency: preferences.currency,
+      minimumFractionDigits: preferences.showDecimals ? 2 : 0,
+      maximumFractionDigits: preferences.showDecimals ? 2 : 0,
+    };
 
     if (preferences.compactNumbers) {
-      const currency =
-        currencyOptions.find(
-          (item) => item.value === preferences.currency
-        ) || currencyOptions[0];
-
-      return `${currency.symbol}${result}`;
+      options.notation = "compact";
+      options.maximumFractionDigits = 1;
     }
 
-    return result;
+    return new Intl.NumberFormat(
+      preferences.numberFormat,
+      options
+    ).format(123456.78);
   } catch {
     return "₹1,23,456.78";
   }
@@ -174,15 +168,16 @@ function formatPreviewDate(format) {
   const month = String(date.getMonth() + 1).padStart(2, "0");
   const year = date.getFullYear();
 
-  if (format === "YYYY-MM-DD") {
-    return `${year}-${month}-${day}`;
-  }
+  switch (format) {
+    case "YYYY-MM-DD":
+      return `${year}-${month}-${day}`;
 
-  if (format === "MM/DD/YYYY") {
-    return `${month}/${day}/${year}`;
-  }
+    case "MM/DD/YYYY":
+      return `${month}/${day}/${year}`;
 
-  return `${day}/${month}/${year}`;
+    default:
+      return `${day}/${month}/${year}`;
+  }
 }
 
 export default function PreferencesSettings() {
@@ -196,9 +191,15 @@ export default function PreferencesSettings() {
   const dirty =
     JSON.stringify(preferences) !== JSON.stringify(original);
 
-  useEffect(() => {
-    document.documentElement.lang = preferences.numberFormat;
-  }, [preferences.numberFormat]);
+  const exampleAmount = useMemo(
+    () => formatPreviewAmount(preferences),
+    [preferences]
+  );
+
+  const exampleDate = useMemo(
+    () => formatPreviewDate(preferences.dateFormat),
+    [preferences.dateFormat]
+  );
 
   function update(key, value) {
     setPreferences((current) => ({
@@ -217,22 +218,23 @@ export default function PreferencesSettings() {
         localStorage.getItem(STORAGE_KEY) || "{}"
       );
 
-      const combined = {
+      const updated = {
         ...existing,
         currency: preferences.currency,
         dateFormat: preferences.dateFormat,
         preferences: {
+          ...(existing.preferences || {}),
           ...preferences,
         },
       };
 
       localStorage.setItem(
         STORAGE_KEY,
-        JSON.stringify(combined)
+        JSON.stringify(updated)
       );
 
       setOriginal({ ...preferences });
-      setMessage("Your preferences have been saved.");
+      setMessage("Your preferences have been saved successfully.");
       setMessageType("success");
     } catch {
       setMessage("Unable to save preferences in this browser.");
@@ -250,28 +252,20 @@ export default function PreferencesSettings() {
     setMessage("");
   }
 
-  const currency =
-    currencyOptions.find(
-      (item) => item.value === preferences.currency
-    ) || currencyOptions[0];
-
-  const exampleAmount = formatPreviewAmount(preferences);
-  const exampleDate = formatPreviewDate(preferences.dateFormat);
-
   return (
     <main className="min-h-screen bg-slate-50 px-4 py-6 text-slate-900 sm:px-6 sm:py-8 lg:px-8">
       <div className="mx-auto max-w-4xl">
         <button
           type="button"
           onClick={() => navigate("/settings")}
-          className="mb-6 inline-flex items-center gap-2 text-sm font-semibold text-slate-500 transition hover:text-blue-800"
+          className="mb-6 inline-flex items-center gap-2 text-sm font-semibold text-slate-500 transition hover:text-violet-700"
         >
           <ArrowLeft size={18} />
           Back to Settings
         </button>
 
         <header className="mb-7">
-          <div className="mb-3 inline-flex items-center gap-2 rounded-full border border-blue-100 bg-blue-50 px-3 py-1.5 text-xs font-semibold text-blue-800">
+          <div className="mb-3 inline-flex items-center gap-2 rounded-full border border-violet-100 bg-violet-50 px-3 py-1.5 text-xs font-semibold text-violet-700">
             <SlidersHorizontal size={15} />
             PREFERENCES
           </div>
@@ -281,7 +275,8 @@ export default function PreferencesSettings() {
           </h1>
 
           <p className="mt-2 max-w-2xl text-sm leading-6 text-slate-500 sm:text-base">
-            Customize how dates, currencies and financial values are displayed.
+            Customize how dates, currencies and financial values
+            appear throughout Finora.
           </p>
         </header>
 
@@ -300,7 +295,6 @@ export default function PreferencesSettings() {
             ) : (
               <CheckCircle2 size={18} className="mt-0.5 shrink-0" />
             )}
-
             <span>{message}</span>
           </div>
         )}
@@ -311,7 +305,6 @@ export default function PreferencesSettings() {
               <h2 className="text-lg font-bold">
                 Regional preferences
               </h2>
-
               <p className="mt-1 text-sm text-slate-500">
                 Choose how financial information is formatted.
               </p>
@@ -320,7 +313,7 @@ export default function PreferencesSettings() {
             <PreferenceRow
               icon={IndianRupee}
               title="Currency"
-              description="Select the currency symbol used in your financial display."
+              description="Choose the currency used for displaying financial amounts."
             >
               <SelectField
                 label="Currency"
@@ -338,7 +331,7 @@ export default function PreferencesSettings() {
             <PreferenceRow
               icon={CalendarDays}
               title="Date format"
-              description="Choose how transaction dates should appear."
+              description="Choose how transaction and report dates should appear."
             >
               <SelectField
                 label="Date format"
@@ -372,7 +365,7 @@ export default function PreferencesSettings() {
             <PreferenceRow
               icon={Globe}
               title="Number format"
-              description="Choose how thousands separators and decimals appear."
+              description="Choose the thousands separator and decimal convention."
             >
               <SelectField
                 label="Number format"
@@ -390,10 +383,7 @@ export default function PreferencesSettings() {
 
           <section className="mt-6 overflow-hidden rounded-2xl border border-slate-200 bg-white px-5 shadow-sm sm:px-7">
             <div className="border-b border-slate-100 py-5">
-              <h2 className="text-lg font-bold">
-                Display options
-              </h2>
-
+              <h2 className="text-lg font-bold">Display options</h2>
               <p className="mt-1 text-sm text-slate-500">
                 Adjust how financial amounts are presented.
               </p>
@@ -402,7 +392,7 @@ export default function PreferencesSettings() {
             <PreferenceRow
               icon={Hash}
               title="Show decimal places"
-              description="Display two decimal places for financial amounts."
+              description="Display decimal places for financial amounts."
             >
               <Toggle
                 label="Show decimal places"
@@ -414,7 +404,7 @@ export default function PreferencesSettings() {
             <PreferenceRow
               icon={Eye}
               title="Compact numbers"
-              description="Display large amounts in a shortened format, such as 1.2L or 1.2M."
+              description="Shorten large amounts where supported by the selected locale."
             >
               <Toggle
                 label="Compact numbers"
@@ -424,34 +414,32 @@ export default function PreferencesSettings() {
             </PreferenceRow>
           </section>
 
-          <section className="mt-6 rounded-2xl border border-blue-100 bg-blue-50/70 p-5 sm:p-6">
+          <section className="mt-6 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
             <div className="flex items-center gap-2">
-              <Eye size={19} className="text-blue-800" />
+              <Eye size={19} className="text-violet-700" />
               <h2 className="font-bold text-slate-800">
                 Live preview
               </h2>
             </div>
 
             <p className="mt-1 text-sm text-slate-500">
-              Preview of your selected preferences.
+              See how your selected preferences format example values.
             </p>
 
             <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
-              <div className="rounded-xl border border-blue-100 bg-white p-4">
+              <div className="rounded-xl border border-slate-200 bg-slate-50 p-4">
                 <p className="text-xs font-medium text-slate-500">
                   Example amount
                 </p>
-
-                <p className="mt-2 break-words text-2xl font-bold text-[#0D21A1]">
+                <p className="mt-2 break-words text-2xl font-bold text-violet-700">
                   {exampleAmount}
                 </p>
               </div>
 
-              <div className="rounded-xl border border-blue-100 bg-white p-4">
+              <div className="rounded-xl border border-slate-200 bg-slate-50 p-4">
                 <p className="text-xs font-medium text-slate-500">
                   Example date
                 </p>
-
                 <p className="mt-2 text-xl font-bold text-slate-800">
                   {exampleDate}
                 </p>
@@ -459,19 +447,20 @@ export default function PreferencesSettings() {
             </div>
 
             <p className="mt-3 text-xs leading-5 text-slate-500">
-              These settings are saved locally. Other dashboard and report
-              components must read these preferences to apply them throughout
-              the application.
+              These preferences are currently stored in this browser.
+              Other pages must read the saved preferences to apply them
+              consistently across Finora.
             </p>
           </section>
 
-          <div className="mt-6 flex flex-col-reverse gap-3 sm:flex-row sm:justify-between">
+          <div className="mt-6 flex flex-col-reverse gap-3 pb-4 sm:flex-row sm:justify-between">
             <div className="flex flex-col gap-3 sm:flex-row">
               <button
                 type="button"
                 onClick={resetPreferences}
                 disabled={
-                  JSON.stringify(preferences) === JSON.stringify(defaults)
+                  JSON.stringify(preferences) ===
+                  JSON.stringify(defaults)
                 }
                 className="inline-flex items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm font-semibold text-slate-600 transition hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-50"
               >
@@ -492,7 +481,7 @@ export default function PreferencesSettings() {
             <button
               type="submit"
               disabled={!dirty}
-              className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#0D21A1] px-5 py-3 text-sm font-semibold text-white transition hover:bg-[#03045E] focus:outline-none focus:ring-4 focus:ring-blue-100 disabled:cursor-not-allowed disabled:opacity-50"
+              className="inline-flex items-center justify-center gap-2 rounded-xl bg-violet-600 px-5 py-3 text-sm font-semibold text-white transition hover:bg-violet-700 focus:outline-none focus:ring-4 focus:ring-violet-100 disabled:cursor-not-allowed disabled:opacity-50"
             >
               <Save size={17} />
               Save preferences

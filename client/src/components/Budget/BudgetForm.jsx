@@ -1,6 +1,14 @@
 
 import { useEffect, useMemo, useState } from "react";
-import { Wallet, X } from "lucide-react";
+import {
+  Wallet,
+  X,
+  IndianRupee,
+  CalendarDays,
+  CheckCircle2,
+  AlertCircle,
+  Sparkles,
+} from "lucide-react";
 
 const DEFAULT_CATEGORIES = [
   "Food",
@@ -22,7 +30,7 @@ const INITIAL_VALUES = {
 };
 
 const inputClass =
-  "mt-1.5 h-11 w-full rounded-xl border border-slate-200 bg-white px-3.5 text-sm text-slate-800 outline-none transition focus:border-blue-500 focus:ring-4 focus:ring-blue-50 disabled:cursor-not-allowed disabled:bg-slate-50 disabled:opacity-70";
+  "mt-2 h-12 w-full rounded-xl border border-slate-200 bg-white px-4 text-sm font-medium text-slate-800 outline-none transition placeholder:font-normal placeholder:text-slate-400 hover:border-slate-300 focus:border-violet-500 focus:ring-4 focus:ring-violet-500/10 disabled:cursor-not-allowed disabled:bg-slate-50 disabled:opacity-70";
 
 const formatCurrency = (value) =>
   new Intl.NumberFormat("en-IN", {
@@ -134,11 +142,9 @@ export default function BudgetForm({
     if (form.limit.trim() === "") {
       nextErrors.limit = "Please enter a budget limit.";
     } else if (!Number.isFinite(limit) || limit <= 0) {
-      nextErrors.limit =
-        "Budget limit must be greater than zero.";
+      nextErrors.limit = "Budget limit must be greater than zero.";
     } else if (Math.round(limit * 100) / 100 !== limit) {
-      nextErrors.limit =
-        "Maximum two decimal places are allowed.";
+      nextErrors.limit = "Maximum two decimal places are allowed.";
     }
 
     if (!["weekly", "monthly", "yearly"].includes(form.period)) {
@@ -178,7 +184,7 @@ export default function BudgetForm({
 
   return (
     <div
-      className="fixed inset-0 z-[90] flex items-end justify-center bg-slate-950/45 p-0 backdrop-blur-sm sm:items-center sm:p-4"
+      className="fixed inset-0 z-[90] flex items-end justify-center bg-slate-950/55 p-0 backdrop-blur-sm sm:items-center sm:p-4"
       onMouseDown={(event) => {
         if (
           event.target === event.currentTarget &&
@@ -192,50 +198,59 @@ export default function BudgetForm({
         role="dialog"
         aria-modal="true"
         aria-labelledby="budget-form-title"
-        className="max-h-[92dvh] w-full max-w-lg overflow-y-auto rounded-t-2xl border border-slate-200 bg-white shadow-2xl sm:rounded-2xl"
+        className="max-h-[94dvh] w-full max-w-lg overflow-y-auto rounded-t-[28px] border border-white/60 bg-white shadow-2xl sm:rounded-[28px]"
       >
-        <div className="flex items-start justify-between gap-4 border-b border-slate-100 px-5 py-4 sm:px-6">
-          <div className="flex items-center gap-3">
-            <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-blue-50 text-blue-600">
-              <Wallet size={22} />
+        {/* Header */}
+        <div className="relative overflow-hidden border-b border-slate-100 px-5 py-5 sm:px-7 sm:py-6">
+          <div className="pointer-events-none absolute -right-10 -top-16 h-40 w-40 rounded-full bg-violet-100/80 blur-3xl" />
+
+          <div className="relative flex items-start justify-between gap-4">
+            <div className="flex items-center gap-3.5">
+              <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-violet-50 text-violet-600 ring-1 ring-violet-100">
+                <Wallet size={23} />
+              </div>
+
+              <div>
+                <div className="flex items-center gap-2">
+                  <h2
+                    id="budget-form-title"
+                    className="text-xl font-bold tracking-tight text-slate-900"
+                  >
+                    {isEditing ? "Edit budget" : "Create budget"}
+                  </h2>
+                  <Sparkles size={15} className="text-violet-500" />
+                </div>
+
+                <p className="mt-1 text-sm text-slate-500">
+                  Manage your spending goals with Finora.
+                </p>
+              </div>
             </div>
 
-            <div>
-              <h2
-                id="budget-form-title"
-                className="text-xl font-bold text-slate-900"
-              >
-                {isEditing ? "Edit budget" : "Create budget"}
-              </h2>
-
-              <p className="mt-1 text-sm text-slate-500">
-                Set a spending limit for a category.
-              </p>
-            </div>
+            <button
+              type="button"
+              onClick={onClose}
+              disabled={loading}
+              aria-label="Close budget form"
+              className="rounded-xl p-2.5 text-slate-400 transition hover:bg-slate-100 hover:text-slate-700 disabled:opacity-50"
+            >
+              <X size={19} />
+            </button>
           </div>
-
-          <button
-            type="button"
-            onClick={onClose}
-            disabled={loading}
-            aria-label="Close budget form"
-            className="rounded-xl p-2 text-slate-500 transition hover:bg-slate-100 disabled:opacity-50"
-          >
-            <X size={20} />
-          </button>
         </div>
 
         <form
           onSubmit={handleSubmit}
           noValidate
-          className="space-y-5 p-5 sm:p-6"
+          className="space-y-5 p-5 sm:space-y-6 sm:p-7"
         >
+          {/* Category */}
           <div>
             <label
               htmlFor="budget-category"
-              className="text-sm font-semibold text-slate-700"
+              className="text-sm font-semibold text-slate-800"
             >
-              Category
+              Budget category
             </label>
 
             <select
@@ -245,7 +260,10 @@ export default function BudgetForm({
                 updateField("category", event.target.value)
               }
               disabled={loading || categoryOptions.length === 0}
-              className={inputClass}
+              aria-invalid={Boolean(errors.category)}
+              className={`${inputClass} ${
+                errors.category ? "border-red-400 focus:border-red-500 focus:ring-red-500/10" : ""
+              }`}
             >
               {categoryOptions.length === 0 ? (
                 <option value="">No categories available</option>
@@ -259,24 +277,27 @@ export default function BudgetForm({
             </select>
 
             {errors.category && (
-              <p className="mt-1.5 text-xs text-red-600">
+              <p className="mt-2 flex items-center gap-1.5 text-xs font-medium text-red-600">
+                <AlertCircle size={13} />
                 {errors.category}
               </p>
             )}
           </div>
 
+          {/* Limit */}
           <div>
             <label
               htmlFor="budget-limit"
-              className="text-sm font-semibold text-slate-700"
+              className="text-sm font-semibold text-slate-800"
             >
-              Budget limit (₹)
+              Spending limit
             </label>
 
             <div className="relative">
-              <span className="absolute left-3.5 top-[23px] -translate-y-1/2 text-sm font-semibold text-slate-400">
-                ₹
-              </span>
+              <IndianRupee
+                size={17}
+                className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400"
+              />
 
               <input
                 id="budget-limit"
@@ -288,88 +309,126 @@ export default function BudgetForm({
                 onChange={(event) =>
                   updateField("limit", event.target.value)
                 }
-                placeholder="e.g. 5000"
+                placeholder="Enter your budget amount"
                 disabled={loading}
-                className={`${inputClass} pl-8`}
+                aria-invalid={Boolean(errors.limit)}
+                className={`${inputClass} pl-11 ${
+                  errors.limit ? "border-red-400 focus:border-red-500 focus:ring-red-500/10" : ""
+                }`}
               />
             </div>
 
-            {errors.limit && (
-              <p className="mt-1.5 text-xs text-red-600">
+            {errors.limit ? (
+              <p className="mt-2 flex items-center gap-1.5 text-xs font-medium text-red-600">
+                <AlertCircle size={13} />
                 {errors.limit}
               </p>
+            ) : (
+              <p className="mt-2 text-xs text-slate-500">
+                Set the maximum amount you plan to spend.
+              </p>
             )}
-
-            <p className="mt-1.5 text-xs text-slate-500">
-              Set the maximum amount you plan to spend.
-            </p>
           </div>
 
+          {/* Period */}
           <div>
             <label
               htmlFor="budget-period"
-              className="text-sm font-semibold text-slate-700"
+              className="text-sm font-semibold text-slate-800"
             >
               Budget period
             </label>
 
-            <select
-              id="budget-period"
-              value={form.period}
-              onChange={(event) =>
-                updateField("period", event.target.value)
-              }
-              disabled={loading}
-              className={inputClass}
-            >
-              <option value="weekly">Weekly</option>
-              <option value="monthly">Monthly</option>
-              <option value="yearly">Yearly</option>
-            </select>
+            <div className="relative">
+              <CalendarDays
+                size={17}
+                className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-slate-400"
+              />
 
-            {errors.period && (
-              <p className="mt-1.5 text-xs text-red-600">
+              <select
+                id="budget-period"
+                value={form.period}
+                onChange={(event) =>
+                  updateField("period", event.target.value)
+                }
+                disabled={loading}
+                aria-invalid={Boolean(errors.period)}
+                className={`${inputClass} appearance-none pl-11 ${
+                  errors.period ? "border-red-400 focus:border-red-500 focus:ring-red-500/10" : ""
+                }`}
+              >
+                <option value="weekly">Weekly</option>
+                <option value="monthly">Monthly</option>
+                <option value="yearly">Yearly</option>
+              </select>
+            </div>
+
+            {errors.period ? (
+              <p className="mt-2 flex items-center gap-1.5 text-xs font-medium text-red-600">
+                <AlertCircle size={13} />
                 {errors.period}
               </p>
+            ) : (
+              <p className="mt-2 text-xs text-slate-500">
+                Choose how often this budget should apply.
+              </p>
             )}
-
-            <p className="mt-1.5 text-xs text-slate-500">
-              Budget period calculations must also be supported
-              by your backend.
-            </p>
           </div>
 
-          <div className="rounded-xl border border-blue-100 bg-blue-50/70 p-4">
-            <p className="text-sm font-semibold text-blue-900">
-              Budget preview
-            </p>
+          {/* Preview */}
+          <div className="relative overflow-hidden rounded-2xl border border-violet-100 bg-gradient-to-br from-violet-50 via-white to-indigo-50 p-5">
+            <div className="pointer-events-none absolute -right-6 -top-8 h-28 w-28 rounded-full bg-violet-200/40 blur-2xl" />
 
-            <p className="mt-1 text-sm text-blue-800">
-              {form.category || "Category"} ·{" "}
-              {form.period.charAt(0).toUpperCase() +
-                form.period.slice(1)}
-            </p>
+            <div className="relative">
+              <div className="flex items-center justify-between gap-3">
+                <div className="flex items-center gap-2">
+                  <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-white text-violet-600 shadow-sm">
+                    <Wallet size={16} />
+                  </div>
 
-            <p className="mt-2 text-2xl font-bold text-blue-900">
-              {formatCurrency(form.limit)}
-            </p>
+                  <p className="text-sm font-bold text-slate-800">
+                    Budget preview
+                  </p>
+                </div>
+
+                <span className="rounded-full border border-violet-100 bg-white/80 px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-violet-600">
+                  {form.period}
+                </span>
+              </div>
+
+              <p className="mt-4 text-xs font-medium text-slate-500">
+                {form.category || "Select category"}
+              </p>
+
+              <p className="mt-1 text-3xl font-bold tracking-tight text-slate-900">
+                {formatCurrency(form.limit)}
+              </p>
+
+              <div className="mt-4 flex items-center gap-2 text-xs text-slate-500">
+                <CheckCircle2 size={14} className="text-violet-500" />
+                Your spending target
+              </div>
+            </div>
           </div>
 
+          {/* Error */}
           {submitError && (
             <div
               role="alert"
-              className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700"
+              className="flex items-start gap-2.5 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700"
             >
-              {submitError}
+              <AlertCircle size={17} className="mt-0.5 shrink-0" />
+              <span>{submitError}</span>
             </div>
           )}
 
+          {/* Actions */}
           <div className="flex flex-col-reverse gap-3 border-t border-slate-100 pt-5 sm:flex-row sm:justify-end">
             <button
               type="button"
               onClick={onClose}
               disabled={loading}
-              className="min-h-11 rounded-xl border border-slate-200 px-5 py-2.5 text-sm font-semibold text-slate-700 transition hover:bg-slate-50 disabled:opacity-50"
+              className="min-h-12 rounded-xl border border-slate-200 px-6 py-3 text-sm font-semibold text-slate-600 transition hover:bg-slate-50 hover:text-slate-900 disabled:opacity-50"
             >
               Cancel
             </button>
@@ -377,13 +436,19 @@ export default function BudgetForm({
             <button
               type="submit"
               disabled={loading || categoryOptions.length === 0}
-              className="min-h-11 rounded-xl bg-blue-600 px-5 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-60"
+              className="inline-flex min-h-12 items-center justify-center gap-2 rounded-xl bg-violet-600 px-6 py-3 text-sm font-bold text-white shadow-lg shadow-violet-600/20 transition hover:bg-violet-700 hover:shadow-violet-600/30 disabled:cursor-not-allowed disabled:opacity-60"
             >
-              {loading
-                ? "Saving..."
-                : isEditing
-                  ? "Save changes"
-                  : "Create budget"}
+              {loading ? (
+                <>
+                  <span className="h-4 w-4 animate-spin rounded-full border-2 border-white/30 border-t-white" />
+                  Saving...
+                </>
+              ) : (
+                <>
+                  <CheckCircle2 size={17} />
+                  {isEditing ? "Save changes" : "Create budget"}
+                </>
+              )}
             </button>
           </div>
         </form>

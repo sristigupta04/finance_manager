@@ -10,41 +10,15 @@ import {
   Wallet,
   X,
   Download,
-  Trash2,
   RefreshCw,
+  Landmark,
+  CheckCircle2,
+  AlertCircle,
+  Ban,
 } from "lucide-react";
 
-const ACCOUNTS_KEY = "expenseTrackerBankAccounts";
-const TRANSFERS_KEY = "expenseTrackerTransfers";
-
-const readStorage = (key) => {
-  try {
-    const data = JSON.parse(localStorage.getItem(key) || "[]");
-    return Array.isArray(data) ? data : [];
-  } catch {
-    return [];
-  }
-};
-
-const formatCurrency = (amount, currency = "INR") => {
-  try {
-    return new Intl.NumberFormat("en-IN", {
-      style: "currency",
-      currency,
-      maximumFractionDigits: 2,
-    }).format(Number(amount) || 0);
-  } catch {
-    return `₹${(Number(amount) || 0).toLocaleString("en-IN")}`;
-  }
-};
-
-const getToday = () => {
-  const date = new Date();
-  const offset = date.getTimezoneOffset();
-  return new Date(date.getTime() - offset * 60000)
-    .toISOString()
-    .slice(0, 10);
-};
+import useBankAccount from "../../hooks/useBankAccount";
+import useTransfer from "../../hooks/useTransfer";
 
 const initialForm = {
   fromAccountId: "",
@@ -55,16 +29,53 @@ const initialForm = {
   notes: "",
 };
 
-const getId = () =>
-  globalThis.crypto?.randomUUID?.() ||
-  `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+function getToday() {
+  const date = new Date();
+  const offset = date.getTimezoneOffset();
+
+  return new Date(date.getTime() - offset * 60000)
+    .toISOString()
+    .slice(0, 10);
+}
+
+const getAccountId = (account) =>
+  account?._id ?? account?.id ?? "";
+
+const getTransferId = (transfer) =>
+  transfer?._id ?? transfer?.id ?? "";
+
+const getErrorMessage = (error, fallback) =>
+  error?.response?.data?.message ||
+  error?.message ||
+  fallback;
+
+const formatCurrency = (amount, currency = "INR") => {
+  try {
+    return new Intl.NumberFormat("en-IN", {
+      style: "currency",
+      currency,
+      maximumFractionDigits: 2,
+    }).format(Number(amount) || 0);
+  } catch {
+    return `${currency} ${(Number(amount) || 0).toLocaleString("en-IN")}`;
+  }
+};
 
 const formatDate = (value) => {
   if (!value) return "—";
 
-  const date = new Date(value);
+  // Keep YYYY-MM-DD values from shifting due to UTC parsing.
+  const dateOnly = String(value).match(/^(\d{4})-(\d{2})-(\d{2})(?:T00:00:00(?:\.000)?Z?)?$/);
 
-  if (Number.isNaN(date.getTime())) return value;
+  const date = dateOnly
+    ? new Date(
+        Number(dateOnly[1]),
+        Number(dateOnly[2]) - 1,
+        Number(dateOnly[3])
+      )
+    : new Date(value);
+
+  if (Number.isNaN(date.getTime())) return String(value);
 
   return date.toLocaleDateString("en-IN", {
     day: "2-digit",
@@ -73,14 +84,37 @@ const formatDate = (value) => {
   });
 };
 
-export default function MoneyTransfers() {
-  const [accounts, setAccounts] = useState(() =>
-    readStorage(ACCOUNTS_KEY)
-  );
+const normalizeStatus = (status) =>
+  String(status || "Pending").trim().toLowerCase();
 
-  const [transfers, setTransfers] = useState(() =>
-    readStorage(TRANSFERS_KEY)
-  );
+const escapeCSV = (value) => {
+  let text = String(value ?? "");
+
+  // Prevent spreadsheet formula injection.
+  if (/^[\s]*[=+\-@]/.test(text)) {
+    text = `'${text}`;
+  }
+
+  return `"${text.replace(/"/g, '""')}"`;
+};
+
+export default function MoneyTransfers() {
+  const {
+    accounts = [],
+    loading: accountsLoading = false,
+    error: accountError,
+    fetchAccounts,
+  } = useBankAccount({ autoFetch: true });
+
+  const {
+    transfers = [],
+    fetchTransfers,
+    createTransfer,
+    cancelTransfer,
+    loading: transfersLoading = false,
+    error: transferError,
+    clearError,
+  } = useTransfer({ autoFetch: true });
 
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("All");
@@ -88,19 +122,56 @@ export default function MoneyTransfers() {
   const [form, setForm] = useState(initialForm);
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
+  const [submitting, setSubmitting] = useState(false);
+  const [cancellingId, setCancellingId] = useState("");
 
   const activeAccounts = useMemo(
     () =>
       accounts.filter(
         (account) =>
-          String(account.status || "Active").toLowerCase() === "active"
+          normalizeStatus(account.status || "Active") === "active" &&
+          getAccountId(account)
       ),
     [accounts]
   );
 
-  const refreshData = () => {
-    setAccounts(readStorage(ACCOUNTS_KEY));
-    setTransfers(readStorage(TRANSFERS_KEY));
+  const selectedFromAccount = useMemo(
+    () =>
+      activeAccounts.find(
+        (account) =>
+          String(getAccountId(account)) === String(form.fromAccountId)
+      ),
+    [activeAccounts, form.fromAccountId]
+  );
+
+  const selectedToAccount = useMemo(
+    () =>
+      activeAccounts.find(
+        (account) =>
+          String(getAccountId(account)) === String(form.toAccountId)
+      ),
+    [activeAccounts, form.toAccountId]
+  );
+
+  const accountMap = useMemo(() => {
+    const map = new Map();
+
+    accounts.forEach((account) => {
+      map.set(String(getAccountId(account)), account);
+    });
+
+    return map;
+  }, [accounts]);
+
+  const getAccountName = (accountId, fallback) => {
+    const account = accountMap.get(String(accountId));
+
+    return (
+      account?.accountName ||
+      account?.bankName ||
+      fallback ||
+      "Bank account"
+    );
   };
 
   const filteredTransfers = useMemo(() => {
@@ -108,25 +179,25 @@ export default function MoneyTransfers() {
 
     return transfers
       .filter((transfer) => {
-        const fromAccount = accounts.find(
-          (account) =>
-            String(account.id) === String(transfer.fromAccountId)
+        const fromName = getAccountName(
+          transfer.fromAccountId,
+          transfer.fromAccountName
         );
 
-        const toAccount = accounts.find(
-          (account) =>
-            String(account.id) === String(transfer.toAccountId)
+        const toName = getAccountName(
+          transfer.toAccountId,
+          transfer.toAccountName
         );
 
         const searchableText = [
-          fromAccount?.accountName,
-          toAccount?.accountName,
-          transfer.fromAccountName,
-          transfer.toAccountName,
+          fromName,
+          toName,
           transfer.reference,
           transfer.notes,
           transfer.date,
           transfer.status,
+          transfer.amount,
+          transfer.currency,
         ]
           .filter(Boolean)
           .join(" ")
@@ -136,23 +207,39 @@ export default function MoneyTransfers() {
 
         const matchesStatus =
           statusFilter === "All" ||
-          String(transfer.status || "Pending") === statusFilter;
+          normalizeStatus(transfer.status) === statusFilter.toLowerCase();
 
         return matchesSearch && matchesStatus;
       })
-      .sort((a, b) =>
-        String(b.date || "").localeCompare(String(a.date || ""))
-      );
-  }, [transfers, accounts, search, statusFilter]);
+      .sort((a, b) => {
+        const dateA = new Date(a.date || a.createdAt || 0).getTime();
+        const dateB = new Date(b.date || b.createdAt || 0).getTime();
 
-  const completedTransfers = transfers.filter(
-    (transfer) => transfer.status === "Completed"
+        return dateB - dateA;
+      });
+  }, [transfers, accountMap, search, statusFilter]);
+
+  const completedTransfers = useMemo(
+    () =>
+      transfers.filter(
+        (transfer) => normalizeStatus(transfer.status) === "completed"
+      ),
+    [transfers]
   );
 
-  const totalTransferred = completedTransfers.reduce(
-    (sum, transfer) => sum + (Number(transfer.amount) || 0),
-    0
-  );
+  // Never combine INR, USD, or other currencies into one misleading total.
+  const totalsByCurrency = useMemo(() => {
+    return completedTransfers.reduce((totals, transfer) => {
+      const currency = transfer.currency || "INR";
+      const amount = Number(transfer.amount);
+
+      if (!Number.isFinite(amount) || amount < 0) return totals;
+
+      totals[currency] = (totals[currency] || 0) + amount;
+
+      return totals;
+    }, {});
+  }, [completedTransfers]);
 
   const handleChange = (event) => {
     const { name, value } = event.target;
@@ -163,23 +250,37 @@ export default function MoneyTransfers() {
     }));
 
     setError("");
+    setSuccess("");
   };
 
-  const handleSubmit = (event) => {
-    event.preventDefault();
+  const handleRefresh = async () => {
     setError("");
     setSuccess("");
+    clearError?.();
 
-    const latestAccounts = readStorage(ACCOUNTS_KEY);
-    setAccounts(latestAccounts);
+    try {
+      await Promise.all([
+        fetchAccounts?.(),
+        fetchTransfers?.(),
+      ]);
+    } catch (err) {
+      setError(
+        getErrorMessage(err, "Banking records refresh nahi ho paaye.")
+      );
+    }
+  };
 
-    const active = latestAccounts.filter(
-      (account) =>
-        String(account.status || "Active").toLowerCase() === "active"
-    );
+  const handleSubmit = async (event) => {
+    event.preventDefault();
 
-    if (active.length < 2) {
-      setError("Transfer ke liye kam se kam 2 active bank accounts add karo.");
+    if (submitting) return;
+
+    setError("");
+    setSuccess("");
+    clearError?.();
+
+    if (activeAccounts.length < 2) {
+      setError("Transfer ke liye kam se kam 2 active bank accounts required hain.");
       return;
     }
 
@@ -188,7 +289,7 @@ export default function MoneyTransfers() {
       return;
     }
 
-    if (form.fromAccountId === form.toAccountId) {
+    if (String(form.fromAccountId) === String(form.toAccountId)) {
       setError("Source aur destination accounts different hone chahiye.");
       return;
     }
@@ -205,31 +306,13 @@ export default function MoneyTransfers() {
       return;
     }
 
-    const fromAccount = latestAccounts.find(
-      (account) =>
-        String(account.id) === String(form.fromAccountId)
-    );
-
-    const toAccount = latestAccounts.find(
-      (account) =>
-        String(account.id) === String(form.toAccountId)
-    );
-
-    if (!fromAccount || !toAccount) {
-      setError("Selected bank account nahi mila.");
+    if (!selectedFromAccount || !selectedToAccount) {
+      setError("Selected bank account active nahi hai ya available nahi hai.");
       return;
     }
 
-    if (
-      String(fromAccount.status || "Active").toLowerCase() !== "active" ||
-      String(toAccount.status || "Active").toLowerCase() !== "active"
-    ) {
-      setError("Dono selected accounts active hone chahiye.");
-      return;
-    }
-
-    const fromCurrency = fromAccount.currency || "INR";
-    const toCurrency = toAccount.currency || "INR";
+    const fromCurrency = selectedFromAccount.currency || "INR";
+    const toCurrency = selectedToAccount.currency || "INR";
 
     if (fromCurrency !== toCurrency) {
       setError(
@@ -238,67 +321,125 @@ export default function MoneyTransfers() {
       return;
     }
 
-    const newTransfer = {
-      id: getId(),
-      fromAccountId: fromAccount.id,
-      toAccountId: toAccount.id,
-      fromAccountName: fromAccount.accountName,
-      toAccountName: toAccount.accountName,
+    const fromBalance = Number(
+      selectedFromAccount.currentBalance ??
+      selectedFromAccount.balance
+    );
+
+    if (
+      Number.isFinite(fromBalance) &&
+      amount > fromBalance
+    ) {
+      setError(
+        "Transfer amount available account balance se zyada hai. Latest balance refresh karke check karo."
+      );
+      return;
+    }
+
+    const payload = {
+      fromAccountId: getAccountId(selectedFromAccount),
+      toAccountId: getAccountId(selectedToAccount),
+      fromAccountName:
+        selectedFromAccount.accountName ||
+        selectedFromAccount.bankName ||
+        "Source account",
+      toAccountName:
+        selectedToAccount.accountName ||
+        selectedToAccount.bankName ||
+        "Destination account",
       amount,
       currency: fromCurrency,
       date: form.date,
       reference: form.reference.trim(),
       notes: form.notes.trim(),
-      status: "Completed",
-      createdAt: new Date().toISOString(),
     };
 
-    try {
-      const currentTransfers = readStorage(TRANSFERS_KEY);
-      const updatedTransfers = [newTransfer, ...currentTransfers];
+    if (typeof createTransfer !== "function") {
+      setError("Transfer service available nahi hai. Hook integration check karo.");
+      return;
+    }
 
-      localStorage.setItem(
-        TRANSFERS_KEY,
-        JSON.stringify(updatedTransfers)
+    setSubmitting(true);
+
+    try {
+      await createTransfer(payload);
+
+      setSuccess(
+        "Transfer request successfully backend par submit ho gayi."
       );
 
-      setTransfers(updatedTransfers);
-      setForm(initialForm);
+      setForm({
+        ...initialForm,
+        date: getToday(),
+      });
+
       setShowForm(false);
-      setSuccess("Transfer record successfully save ho gaya.");
-    } catch {
-      setError("Transfer save nahi hua. Browser storage check karo.");
+
+      // Refresh both records after the server has processed the request.
+      await Promise.all([
+        fetchTransfers?.(),
+        fetchAccounts?.(),
+      ]);
+    } catch (err) {
+      setError(
+        getErrorMessage(
+          err,
+          "Transfer create nahi ho paya. Account records verify karo."
+        )
+      );
+    } finally {
+      setSubmitting(false);
     }
   };
 
-  const handleDelete = (transferId) => {
+  const handleCancel = async (transfer) => {
+    const transferId = getTransferId(transfer);
+
+    if (!transferId || cancellingId) return;
+
+    if (normalizeStatus(transfer.status) !== "pending") {
+      setError("Sirf pending transfers cancel kiye ja sakte hain.");
+      return;
+    }
+
     const confirmed = window.confirm(
-      "Kya tum ye transfer record delete karna chahti ho?"
+      "Kya tum is pending transfer ko cancel karna chahti ho?"
     );
 
     if (!confirmed) return;
 
+    setError("");
+    setSuccess("");
+    clearError?.();
+    setCancellingId(String(transferId));
+
     try {
-      const currentTransfers = readStorage(TRANSFERS_KEY);
+      if (typeof cancelTransfer !== "function") {
+        throw new Error("Transfer cancellation service available nahi hai.");
+      }
 
-      const updatedTransfers = currentTransfers.filter(
-        (transfer) => String(transfer.id) !== String(transferId)
+      await cancelTransfer(transferId);
+
+      setSuccess(
+        "Cancellation request process ho gayi. Latest transfer status refresh kar diya gaya hai."
       );
 
-      localStorage.setItem(
-        TRANSFERS_KEY,
-        JSON.stringify(updatedTransfers)
+      await Promise.all([
+        fetchTransfers?.(),
+        fetchAccounts?.(),
+      ]);
+    } catch (err) {
+      setError(
+        getErrorMessage(err, "Transfer cancel nahi ho paya.")
       );
-
-      setTransfers(updatedTransfers);
-      setSuccess("Transfer record delete ho gaya.");
-      setError("");
-    } catch {
-      setError("Transfer delete nahi ho paya.");
+    } finally {
+      setCancellingId("");
     }
   };
 
   const exportCSV = () => {
+    setError("");
+
     if (filteredTransfers.length === 0) {
       setError("Export karne ke liye koi transfer record nahi hai.");
       return;
@@ -315,35 +456,26 @@ export default function MoneyTransfers() {
       "Notes",
     ];
 
-    const escapeCSV = (value) =>
-      `"${String(value ?? "").replace(/"/g, '""')}"`;
-
-    const rows = filteredTransfers.map((transfer) => {
-      const fromAccount = accounts.find(
-        (account) =>
-          String(account.id) === String(transfer.fromAccountId)
-      );
-
-      const toAccount = accounts.find(
-        (account) =>
-          String(account.id) === String(transfer.toAccountId)
-      );
-
-      return [
-        transfer.date,
-        fromAccount?.accountName || transfer.fromAccountName,
-        toAccount?.accountName || transfer.toAccountName,
-        transfer.reference,
-        transfer.amount,
-        transfer.currency || "INR",
-        transfer.status,
-        transfer.notes,
-      ];
-    });
+    const rows = filteredTransfers.map((transfer) => [
+      transfer.date,
+      getAccountName(
+        transfer.fromAccountId,
+        transfer.fromAccountName
+      ),
+      getAccountName(
+        transfer.toAccountId,
+        transfer.toAccountName
+      ),
+      transfer.reference,
+      transfer.amount,
+      transfer.currency || "INR",
+      transfer.status || "Pending",
+      transfer.notes,
+    ]);
 
     const csv = [headers, ...rows]
       .map((row) => row.map(escapeCSV).join(","))
-      .join("\n");
+      .join("\r\n");
 
     const blob = new Blob(["\uFEFF" + csv], {
       type: "text/csv;charset=utf-8;",
@@ -359,68 +491,86 @@ export default function MoneyTransfers() {
     link.click();
     document.body.removeChild(link);
 
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
 
-  return (
-    <main className="min-h-screen space-y-6 bg-slate-50 p-4 text-slate-900 sm:p-6 lg:p-8">
-      <div className="mx-auto max-w-7xl space-y-6">
+  const isLoading = accountsLoading || transfersLoading;
 
+  return (
+    <main className="min-h-screen bg-slate-50 p-4 text-slate-900 sm:p-6 lg:p-8">
+      <div className="mx-auto max-w-7xl space-y-6">
         {/* Header */}
         <header className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
           <div>
             <Link
               to="/banking"
-              className="inline-flex items-center gap-2 text-sm font-medium text-slate-500 transition hover:text-[#0D21A1]"
+              className="inline-flex items-center gap-2 text-sm font-medium text-slate-500 transition hover:text-violet-700"
             >
               <ArrowLeftRight size={16} />
               Banking Dashboard
             </Link>
 
-            <p className="mt-4 text-sm font-semibold text-[#2563EB]">
+            <p className="mt-4 text-sm font-semibold text-violet-700">
               Banking / Transfers
             </p>
 
-            <h1 className="mt-1 text-2xl font-extrabold tracking-tight sm:text-3xl">
+            <h1 className="mt-1 text-2xl font-bold tracking-tight sm:text-3xl">
               Money Transfers
             </h1>
 
             <p className="mt-2 text-sm text-slate-500">
-              Track transfer records between your linked accounts.
+              Manage and track transfers between your linked accounts.
             </p>
           </div>
 
-          <button
-            type="button"
-            onClick={() => {
-              refreshData();
-              setShowForm((previous) => !previous);
-              setError("");
-              setSuccess("");
-            }}
-            className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#0D21A1] px-5 py-3 text-sm font-semibold text-white transition hover:bg-[#03045E]"
-          >
-            {showForm ? <X size={18} /> : <Plus size={18} />}
-            {showForm ? "Close Form" : "New Transfer"}
-          </button>
+          <div className="flex flex-wrap gap-2">
+            <button
+              type="button"
+              onClick={handleRefresh}
+              disabled={isLoading || submitting}
+              className="inline-flex items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm font-semibold text-slate-700 transition hover:bg-slate-50 disabled:opacity-50"
+            >
+              <RefreshCw
+                size={16}
+                className={isLoading ? "animate-spin" : ""}
+              />
+              Refresh
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                setShowForm((previous) => !previous);
+                setError("");
+                setSuccess("");
+              }}
+              className="inline-flex items-center justify-center gap-2 rounded-xl bg-violet-700 px-5 py-3 text-sm font-semibold text-white transition hover:bg-violet-800"
+            >
+              {showForm ? <X size={18} /> : <Plus size={18} />}
+              {showForm ? "Close Form" : "New Transfer"}
+            </button>
+          </div>
         </header>
 
         {/* Alerts */}
-        {error && (
+        {(error || accountError || transferError) && (
           <div
             role="alert"
             className="flex items-start gap-3 rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-700"
           >
-            <span className="font-bold">!</span>
-            {error}
+            <AlertCircle size={18} className="mt-0.5 shrink-0" />
+            <span>
+              {error || accountError || transferError}
+            </span>
           </div>
         )}
 
         {success && (
           <div
             role="status"
-            className="rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-700"
+            className="flex items-start gap-3 rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-700"
           >
+            <CheckCircle2 size={18} className="mt-0.5 shrink-0" />
             {success}
           </div>
         )}
@@ -429,39 +579,47 @@ export default function MoneyTransfers() {
         <section className="grid gap-4 sm:grid-cols-2">
           <SummaryCard
             title="Completed Transfers"
-            value={completedTransfers.length}
+            value={completedTransfers.length.toLocaleString("en-IN")}
             icon={<ArrowLeftRight size={21} />}
           />
 
           <SummaryCard
             title="Total Transferred"
-            value={formatCurrency(totalTransferred)}
+            value={
+              Object.keys(totalsByCurrency).length > 0
+                ? Object.entries(totalsByCurrency)
+                    .map(([currency, amount]) =>
+                      formatCurrency(amount, currency)
+                    )
+                    .join(" · ")
+                : formatCurrency(0)
+            }
             icon={<Wallet size={21} />}
           />
         </section>
 
         {/* Transfer Form */}
         {showForm && (
-          <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
+          <section className="rounded-2xl border border-slate-200 bg-white p-5 sm:p-6">
             <div className="flex items-center gap-3">
-              <div className="rounded-xl bg-blue-50 p-2.5 text-blue-800">
+              <div className="rounded-xl bg-violet-50 p-2.5 text-violet-700">
                 <ArrowLeftRight size={21} />
               </div>
 
               <div>
                 <h2 className="text-lg font-bold">
-                  Create a Transfer Record
+                  Create a Transfer
                 </h2>
 
                 <p className="mt-1 text-sm text-slate-500">
-                  Enter transfer details between your accounts.
+                  Submit a transfer between your linked bank accounts.
                 </p>
               </div>
             </div>
 
             {activeAccounts.length < 2 && (
               <div className="mt-5 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-800">
-                Pehle at least 2 active bank accounts add karo.{" "}
+                Transfer ke liye at least 2 active accounts required hain.{" "}
                 <Link
                   to="/bank-accounts/add"
                   className="font-semibold underline"
@@ -473,27 +631,28 @@ export default function MoneyTransfers() {
 
             <form onSubmit={handleSubmit} className="mt-6 space-y-5">
               <div className="grid gap-5 sm:grid-cols-2">
-
                 <Field label="From Account">
                   <select
                     required
                     name="fromAccountId"
                     value={form.fromAccountId}
                     onChange={handleChange}
+                    disabled={submitting || accountsLoading}
                     className={inputClass}
                   >
                     <option value="">Select source account</option>
 
-                    {activeAccounts.map((account, index) => (
-                      <option
-                        key={account.id || index}
-                        value={String(account.id)}
-                      >
-                        {account.accountName || "Bank Account"}
-                        {" — "}
-                        {account.bankName || "Bank"}
-                      </option>
-                    ))}
+                    {activeAccounts.map((account) => {
+                      const id = getAccountId(account);
+
+                      return (
+                        <option key={id} value={String(id)}>
+                          {account.accountName || "Bank Account"}
+                          {" — "}
+                          {account.bankName || "Bank"}
+                        </option>
+                      );
+                    })}
                   </select>
                 </Field>
 
@@ -503,6 +662,7 @@ export default function MoneyTransfers() {
                     name="toAccountId"
                     value={form.toAccountId}
                     onChange={handleChange}
+                    disabled={submitting || accountsLoading}
                     className={inputClass}
                   >
                     <option value="">Select destination account</option>
@@ -510,18 +670,20 @@ export default function MoneyTransfers() {
                     {activeAccounts
                       .filter(
                         (account) =>
-                          String(account.id) !== form.fromAccountId
+                          String(getAccountId(account)) !==
+                          String(form.fromAccountId)
                       )
-                      .map((account, index) => (
-                        <option
-                          key={account.id || index}
-                          value={String(account.id)}
-                        >
-                          {account.accountName || "Bank Account"}
-                          {" — "}
-                          {account.bankName || "Bank"}
-                        </option>
-                      ))}
+                      .map((account) => {
+                        const id = getAccountId(account);
+
+                        return (
+                          <option key={id} value={String(id)}>
+                            {account.accountName || "Bank Account"}
+                            {" — "}
+                            {account.bankName || "Bank"}
+                          </option>
+                        );
+                      })}
                   </select>
                 </Field>
 
@@ -534,9 +696,16 @@ export default function MoneyTransfers() {
                     step="0.01"
                     value={form.amount}
                     onChange={handleChange}
+                    disabled={submitting}
                     placeholder="Enter amount"
                     className={inputClass}
                   />
+
+                  {selectedFromAccount && (
+                    <span className="block text-xs text-slate-500">
+                      Currency: {selectedFromAccount.currency || "INR"}
+                    </span>
+                  )}
                 </Field>
 
                 <Field label="Transfer Date">
@@ -546,6 +715,7 @@ export default function MoneyTransfers() {
                     name="date"
                     value={form.date}
                     onChange={handleChange}
+                    disabled={submitting}
                     className={inputClass}
                   />
                 </Field>
@@ -553,8 +723,10 @@ export default function MoneyTransfers() {
                 <Field label="Reference Number">
                   <input
                     name="reference"
+                    maxLength={100}
                     value={form.reference}
                     onChange={handleChange}
+                    disabled={submitting}
                     placeholder="Optional reference"
                     className={inputClass}
                   />
@@ -563,39 +735,79 @@ export default function MoneyTransfers() {
                 <Field label="Notes">
                   <input
                     name="notes"
+                    maxLength={500}
                     value={form.notes}
                     onChange={handleChange}
+                    disabled={submitting}
                     placeholder="Optional notes"
                     className={inputClass}
                   />
                 </Field>
               </div>
 
-              <div className="rounded-xl bg-blue-50/70 p-4 text-xs leading-5 text-slate-600">
-                <strong className="text-blue-800">Important:</strong>{" "}
-                This form saves a transfer record only. It does not move
-                actual money or update real bank balances.
+              {selectedFromAccount && selectedToAccount && (
+                <div className="rounded-xl border border-slate-200 bg-slate-50 p-4">
+                  <div className="flex flex-wrap items-center gap-3 text-sm">
+                    <span className="font-semibold text-slate-800">
+                      {selectedFromAccount.accountName || "Source"}
+                    </span>
+                    <ArrowRight size={16} className="text-violet-600" />
+                    <span className="font-semibold text-slate-800">
+                      {selectedToAccount.accountName || "Destination"}
+                    </span>
+                  </div>
+
+                  {(
+                    selectedFromAccount.currency || "INR"
+                  ) !== (
+                    selectedToAccount.currency || "INR"
+                  ) && (
+                    <p className="mt-2 text-xs font-medium text-rose-600">
+                      Different currencies selected. Currency conversion is not
+                      currently supported.
+                    </p>
+                  )}
+                </div>
+              )}
+
+              <div className="rounded-xl border border-blue-100 bg-blue-50/60 p-4 text-xs leading-5 text-blue-900">
+                <strong>Security note:</strong> The backend must validate
+                account ownership, available balance, duplicate requests and
+                account status. It must update both balances atomically and
+                determine the final transfer status. The frontend never marks a
+                transfer as Completed by itself.
               </div>
 
               <div className="flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
                 <button
                   type="button"
+                  disabled={submitting}
                   onClick={() => {
                     setShowForm(false);
-                    setForm(initialForm);
+                    setForm({
+                      ...initialForm,
+                      date: getToday(),
+                    });
                     setError("");
                   }}
-                  className="rounded-xl border border-slate-200 px-5 py-3 text-sm font-semibold text-slate-700 transition hover:bg-slate-50"
+                  className="rounded-xl border border-slate-200 px-5 py-3 text-sm font-semibold text-slate-700 transition hover:bg-slate-50 disabled:opacity-50"
                 >
                   Cancel
                 </button>
 
                 <button
                   type="submit"
-                  disabled={activeAccounts.length < 2}
-                  className="rounded-xl bg-[#0D21A1] px-5 py-3 text-sm font-semibold text-white transition hover:bg-[#03045E] disabled:cursor-not-allowed disabled:opacity-50"
+                  disabled={
+                    submitting ||
+                    activeAccounts.length < 2 ||
+                    accountsLoading
+                  }
+                  className="inline-flex items-center justify-center gap-2 rounded-xl bg-violet-700 px-5 py-3 text-sm font-semibold text-white transition hover:bg-violet-800 disabled:cursor-not-allowed disabled:opacity-50"
                 >
-                  Save Transfer Record
+                  {submitting && (
+                    <RefreshCw size={16} className="animate-spin" />
+                  )}
+                  {submitting ? "Submitting..." : "Submit Transfer"}
                 </button>
               </div>
             </form>
@@ -603,7 +815,7 @@ export default function MoneyTransfers() {
         )}
 
         {/* Filters */}
-        <section className="flex flex-col gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:flex-row">
+        <section className="flex flex-col gap-3 rounded-2xl border border-slate-200 bg-white p-4 sm:flex-row">
           <div className="relative min-w-0 flex-1">
             <Search
               size={18}
@@ -615,19 +827,20 @@ export default function MoneyTransfers() {
               value={search}
               onChange={(event) => setSearch(event.target.value)}
               placeholder="Search accounts or reference..."
-              className="w-full rounded-xl border border-slate-200 py-3 pl-10 pr-4 text-sm outline-none transition focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
+              className="w-full rounded-xl border border-slate-200 py-3 pl-10 pr-4 text-sm outline-none transition focus:border-violet-500 focus:ring-2 focus:ring-violet-100"
             />
           </div>
 
           <select
             value={statusFilter}
             onChange={(event) => setStatusFilter(event.target.value)}
-            className={`${inputClass} sm:max-w-[220px]`}
+            className={`${inputClass} sm:max-w-[200px]`}
           >
             <option value="All">All statuses</option>
             <option value="Completed">Completed</option>
             <option value="Pending">Pending</option>
             <option value="Failed">Failed</option>
+            <option value="Cancelled">Cancelled</option>
           </select>
 
           <button
@@ -641,42 +854,58 @@ export default function MoneyTransfers() {
         </section>
 
         {/* Transfer History */}
-        <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
-          <div className="border-b border-slate-100 p-5 sm:p-6">
-            <h2 className="font-bold">Transfer History</h2>
+        <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white">
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 p-5 sm:p-6">
+            <div>
+              <h2 className="font-bold text-slate-900">
+                Transfer History
+              </h2>
 
-            <p className="mt-1 text-sm text-slate-500">
-              {filteredTransfers.length} transfer records
-            </p>
+              <p className="mt-1 text-sm text-slate-500">
+                {filteredTransfers.length} transfer records
+              </p>
+            </div>
+
+            <span className="rounded-full bg-slate-100 px-3 py-1 text-xs font-semibold text-slate-600">
+              Backend records
+            </span>
           </div>
 
-          {filteredTransfers.length === 0 ? (
+          {isLoading && transfers.length === 0 ? (
+            <div className="space-y-3 p-5">
+              {[1, 2, 3].map((item) => (
+                <div
+                  key={item}
+                  className="h-16 animate-pulse rounded-xl bg-slate-100"
+                />
+              ))}
+            </div>
+          ) : filteredTransfers.length === 0 ? (
             <div className="px-5 py-14 text-center">
-              <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-blue-50 text-blue-700">
+              <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-violet-50 text-violet-700">
                 <ArrowLeftRight size={27} />
               </div>
 
-              <h3 className="mt-4 font-semibold">
+              <h3 className="mt-4 font-semibold text-slate-900">
                 No transfers found
               </h3>
 
               <p className="mt-2 text-sm text-slate-500">
-                Add a transfer record or change your filters.
+                Create a transfer or change your filters.
               </p>
 
-              {search || statusFilter !== "All" ? (
+              {(search || statusFilter !== "All") && (
                 <button
                   type="button"
                   onClick={() => {
                     setSearch("");
                     setStatusFilter("All");
                   }}
-                  className="mt-4 inline-flex items-center gap-2 text-sm font-semibold text-blue-700 hover:underline"
+                  className="mt-4 text-sm font-semibold text-violet-700 hover:underline"
                 >
-                  <RefreshCw size={14} />
                   Clear filters
                 </button>
-              ) : null}
+              )}
             </div>
           ) : (
             <div className="overflow-x-auto">
@@ -694,20 +923,14 @@ export default function MoneyTransfers() {
 
                 <tbody className="divide-y divide-slate-100">
                   {filteredTransfers.map((transfer) => {
-                    const fromAccount = accounts.find(
-                      (account) =>
-                        String(account.id) === String(transfer.fromAccountId)
-                    );
-
-                    const toAccount = accounts.find(
-                      (account) =>
-                        String(account.id) === String(transfer.toAccountId)
-                    );
+                    const id = getTransferId(transfer);
+                    const status = normalizeStatus(transfer.status);
+                    const isCancelling = cancellingId === String(id);
 
                     return (
                       <tr
-                        key={transfer.id}
-                        className="transition hover:bg-blue-50/30"
+                        key={id || `${transfer.date}-${transfer.reference}`}
+                        className="transition hover:bg-slate-50/80"
                       >
                         <td className="whitespace-nowrap px-5 py-4 text-slate-600">
                           {formatDate(transfer.date)}
@@ -715,24 +938,25 @@ export default function MoneyTransfers() {
 
                         <td className="px-5 py-4">
                           <div className="flex items-center gap-3">
-                            <div className="rounded-lg bg-rose-50 p-2 text-rose-600">
+                            <div className="rounded-lg bg-violet-50 p-2 text-violet-700">
                               <ArrowUpRight size={17} />
                             </div>
 
                             <div className="min-w-0">
                               <p className="font-semibold text-slate-800">
-                                {fromAccount?.accountName ||
-                                  transfer.fromAccountName ||
-                                  "Source account"}
+                                {getAccountName(
+                                  transfer.fromAccountId,
+                                  transfer.fromAccountName
+                                )}
                               </p>
 
                               <div className="my-1 flex items-center gap-1 text-xs text-slate-400">
                                 <ArrowRight size={12} />
-
                                 <span>
-                                  {toAccount?.accountName ||
-                                    transfer.toAccountName ||
-                                    "Destination account"}
+                                  {getAccountName(
+                                    transfer.toAccountId,
+                                    transfer.toAccountName
+                                  )}
                                 </span>
                               </div>
                             </div>
@@ -756,22 +980,34 @@ export default function MoneyTransfers() {
 
                         <td className="px-5 py-4 text-center">
                           <div className="flex items-center justify-center gap-2">
-                            <Link
-                              to={`/transfers/${transfer.id}`}
-                              title="View transfer details"
-                              className="rounded-lg border border-slate-200 px-3 py-2 text-xs font-semibold text-blue-700 transition hover:bg-blue-50"
-                            >
-                              View
-                            </Link>
+                            {id && (
+                              <Link
+                                to={`/transfers/${id}`}
+                                title="View transfer details"
+                                className="rounded-lg border border-slate-200 px-3 py-2 text-xs font-semibold text-violet-700 transition hover:bg-violet-50"
+                              >
+                                View
+                              </Link>
+                            )}
 
-                            <button
-                              type="button"
-                              onClick={() => handleDelete(transfer.id)}
-                              title="Delete transfer"
-                              className="rounded-lg border border-rose-100 p-2 text-rose-600 transition hover:bg-rose-50"
-                            >
-                              <Trash2 size={15} />
-                            </button>
+                            {status === "pending" && id && (
+                              <button
+                                type="button"
+                                disabled={Boolean(cancellingId)}
+                                onClick={() => handleCancel(transfer)}
+                                title="Cancel pending transfer"
+                                className="rounded-lg border border-rose-100 p-2 text-rose-600 transition hover:bg-rose-50 disabled:opacity-50"
+                              >
+                                {isCancelling ? (
+                                  <RefreshCw
+                                    size={15}
+                                    className="animate-spin"
+                                  />
+                                ) : (
+                                  <Ban size={15} />
+                                )}
+                              </button>
+                            )}
                           </div>
                         </td>
                       </tr>
@@ -783,11 +1019,11 @@ export default function MoneyTransfers() {
           )}
         </section>
 
-        {/* Disclaimer */}
-        <div className="rounded-xl border border-blue-100 bg-blue-50/70 p-4 text-xs leading-5 text-slate-600">
-          <strong className="text-blue-800">Note:</strong>{" "}
-          Transfers are stored as local browser records. Saving a transfer
-          does not execute a real bank transaction or update bank balances.
+        <div className="rounded-xl border border-slate-200 bg-white p-4 text-xs leading-5 text-slate-500">
+          <strong className="text-slate-700">Transfer integrity:</strong>{" "}
+          Cancellation and balance updates must be enforced by the backend.
+          A successful API response should reflect the server-confirmed transfer
+          state, not a frontend-generated status.
         </div>
       </div>
     </main>
@@ -796,16 +1032,16 @@ export default function MoneyTransfers() {
 
 function SummaryCard({ title, value, icon }) {
   return (
-    <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm transition hover:-translate-y-0.5 hover:shadow-md">
+    <div className="rounded-2xl border border-slate-200 bg-white p-5 transition hover:shadow-sm">
       <div className="flex items-center justify-between gap-3">
         <p className="text-sm font-medium text-slate-500">{title}</p>
 
-        <div className="rounded-xl bg-blue-50 p-2.5 text-blue-700">
+        <div className="rounded-xl bg-violet-50 p-2.5 text-violet-700">
           {icon}
         </div>
       </div>
 
-      <p className="mt-4 break-words text-2xl font-extrabold text-slate-900">
+      <p className="mt-4 break-words text-2xl font-bold text-slate-900">
         {value}
       </p>
     </div>
@@ -818,30 +1054,34 @@ function Field({ label, children }) {
       <span className="text-sm font-semibold text-slate-700">
         {label}
       </span>
-
       {children}
     </label>
   );
 }
 
 function StatusBadge({ status }) {
-  const normalized = String(status || "Pending").toLowerCase();
+  const normalized = normalizeStatus(status);
 
   const color =
     normalized === "completed"
       ? "bg-emerald-50 text-emerald-700"
       : normalized === "failed"
         ? "bg-rose-50 text-rose-700"
-        : "bg-amber-50 text-amber-700";
+        : normalized === "cancelled"
+          ? "bg-slate-100 text-slate-600"
+          : "bg-amber-50 text-amber-700";
+
+  const label =
+    normalized.charAt(0).toUpperCase() + normalized.slice(1);
 
   return (
     <span
       className={`inline-flex whitespace-nowrap rounded-full px-3 py-1 text-xs font-semibold ${color}`}
     >
-      {status || "Pending"}
+      {label}
     </span>
   );
 }
 
 const inputClass =
-  "w-full rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm text-slate-800 outline-none transition focus:border-blue-500 focus:ring-2 focus:ring-blue-100";
+  "w-full rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm text-slate-800 outline-none transition focus:border-violet-500 focus:ring-2 focus:ring-violet-100 disabled:cursor-not-allowed disabled:bg-slate-50";

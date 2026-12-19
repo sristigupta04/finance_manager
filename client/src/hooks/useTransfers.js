@@ -1,84 +1,170 @@
-import { useCallback, useEffect, useState } from "react";
+
+import { useCallback, useEffect, useRef, useState } from "react";
 import transferService from "../services/transferService";
+
+const getErrorMessage = (error, fallback) =>
+  error?.response?.data?.message ||
+  error?.message ||
+  fallback;
+
+const getTransferId = (transfer) =>
+  transfer?._id ?? transfer?.id ?? null;
+
+const normalizeTransfers = (result) => {
+  const list =
+    result?.transfers ??
+    result?.data?.transfers ??
+    result?.data?.data?.transfers ??
+    result?.data ??
+    result;
+
+  if (!Array.isArray(list)) {
+    throw new Error("Invalid transfers response.");
+  }
+
+  return list;
+};
+
+const getResponseTransfer = (result) =>
+  result?.transfer ??
+  result?.data?.transfer ??
+  result?.data?.data?.transfer ??
+  result?.data ??
+  result;
 
 export default function useTransfer({ autoFetch = true } = {}) {
   const [transfers, setTransfers] = useState([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
 
-  // Fetch all transfers
-  const fetchTransfers = useCallback(async (params = {}) => {
-    setLoading(true);
-    setError("");
+  const mountedRef = useRef(false);
+  const loadingCountRef = useRef(0);
+  const requestIdRef = useRef(0);
 
-    try {
-      const result = await transferService.getAll(params);
+  // Manage loading across overlapping requests.
+  const startLoading = useCallback(() => {
+    loadingCountRef.current += 1;
 
-      const list =
-        result?.transfers ??
-        result?.data?.transfers ??
-        result?.data ??
-        result;
-
-      if (!Array.isArray(list)) {
-        throw new Error("Invalid transfers response.");
-      }
-
-      setTransfers(list);
-      return list;
-    } catch (err) {
-      setError(
-        err.response?.data?.message ||
-          err.message ||
-          "Failed to load transfers."
-      );
-      throw err;
-    } finally {
-      setLoading(false);
+    if (mountedRef.current) {
+      setLoading(true);
     }
   }, []);
 
-  // Create a transfer
-  const createTransfer = useCallback(async (transferData) => {
-    setLoading(true);
-    setError("");
+  const stopLoading = useCallback(() => {
+    loadingCountRef.current = Math.max(
+      0,
+      loadingCountRef.current - 1
+    );
 
-    try {
-      const result = await transferService.create(transferData);
+    if (mountedRef.current) {
+      setLoading(loadingCountRef.current > 0);
+    }
+  }, []);
 
-      const newTransfer =
-        result?.transfer ??
-        result?.data?.transfer ??
-        result?.data ??
-        result;
+  const setOperationError = useCallback((err, fallback) => {
+    if (mountedRef.current) {
+      setError(getErrorMessage(err, fallback));
+    }
+  }, []);
 
-      if (newTransfer && typeof newTransfer === "object") {
-        setTransfers((previous) => [
-          newTransfer,
-          ...previous.filter(
-            (item) => String(item.id) !== String(newTransfer.id)
-          ),
-        ]);
+  // Fetch all transfers.
+  const fetchTransfers = useCallback(
+    async (params = {}) => {
+      const requestId = ++requestIdRef.current;
+
+      startLoading();
+
+      if (mountedRef.current) {
+        setError("");
       }
 
-      return result;
-    } catch (err) {
-      setError(
-        err.response?.data?.message ||
-          err.message ||
+      try {
+        const result = await transferService.getAll(params);
+        const list = normalizeTransfers(result);
+
+        if (
+          mountedRef.current &&
+          requestId === requestIdRef.current
+        ) {
+          setTransfers(list);
+        }
+
+        return list;
+      } catch (err) {
+        if (
+          mountedRef.current &&
+          requestId === requestIdRef.current
+        ) {
+          setError(
+            getErrorMessage(err, "Failed to load transfers.")
+          );
+        }
+
+        throw err;
+      } finally {
+        stopLoading();
+      }
+    },
+    [startLoading, stopLoading]
+  );
+
+  // Create a transfer.
+  const createTransfer = useCallback(
+    async (transferData) => {
+      startLoading();
+
+      if (mountedRef.current) {
+        setError("");
+      }
+
+      try {
+        const result = await transferService.create(transferData);
+        const newTransfer = getResponseTransfer(result);
+        const newId = getTransferId(newTransfer);
+
+        if (
+          newTransfer &&
+          typeof newTransfer === "object" &&
+          newId != null &&
+          mountedRef.current
+        ) {
+          setTransfers((previous) => [
+            newTransfer,
+            ...previous.filter(
+              (item) =>
+                String(getTransferId(item)) !== String(newId)
+            ),
+          ]);
+        }
+
+        return result;
+      } catch (err) {
+        setOperationError(
+          err,
           "Failed to create transfer."
-      );
-      throw err;
-    } finally {
-      setLoading(false);
-    }
-  }, []);
+        );
+        throw err;
+      } finally {
+        stopLoading();
+      }
+    },
+    [setOperationError, startLoading, stopLoading]
+  );
 
-  // Fetch transfers for one account
+  // Fetch transfers for one account.
   const fetchTransfersByAccount = useCallback(
     async (accountId, params = {}) => {
-      setLoading(true);
-      setError("");
+      if (accountId == null || accountId === "") {
+        throw new Error("A valid account ID is required.");
+      }
+
+      const requestId = ++requestIdRef.current;
+
+      startLoading();
+
+      if (mountedRef.current) {
+        setError("");
+      }
 
       try {
         const result = await transferService.getByAccount(
@@ -86,89 +172,121 @@ export default function useTransfer({ autoFetch = true } = {}) {
           params
         );
 
-        const list =
-          result?.transfers ??
-          result?.data?.transfers ??
-          result?.data ??
-          result;
+        const list = normalizeTransfers(result);
 
-        if (!Array.isArray(list)) {
-          throw new Error("Invalid account transfers response.");
+        if (
+          mountedRef.current &&
+          requestId === requestIdRef.current
+        ) {
+          setTransfers(list);
         }
 
-        setTransfers(list);
         return list;
       } catch (err) {
-        setError(
-          err.response?.data?.message ||
-            err.message ||
-            "Failed to load account transfers."
+        if (
+          mountedRef.current &&
+          requestId === requestIdRef.current
+        ) {
+          setError(
+            getErrorMessage(
+              err,
+              "Failed to load account transfers."
+            )
+          );
+        }
+
+        throw err;
+      } finally {
+        stopLoading();
+      }
+    },
+    [startLoading, stopLoading]
+  );
+
+  // Cancel a pending transfer.
+  const cancelTransfer = useCallback(
+    async (transferId) => {
+      if (transferId == null || transferId === "") {
+        throw new Error("A valid transfer ID is required.");
+      }
+
+      startLoading();
+
+      if (mountedRef.current) {
+        setError("");
+      }
+
+      try {
+        const result = await transferService.cancel(transferId);
+
+        // Fetch authoritative transfer status after cancellation.
+        const refreshed = await transferService.getAll();
+        const list = normalizeTransfers(refreshed);
+
+        if (mountedRef.current) {
+          setTransfers(list);
+        }
+
+        return result;
+      } catch (err) {
+        setOperationError(
+          err,
+          "Failed to cancel transfer."
         );
         throw err;
       } finally {
-        setLoading(false);
+        stopLoading();
       }
     },
-    []
+    [setOperationError, startLoading, stopLoading]
   );
 
-  // Cancel a pending transfer
-  const cancelTransfer = useCallback(async (transferId) => {
-    setLoading(true);
-    setError("");
-
-    try {
-      const result = await transferService.cancel(transferId);
-
-      // Refresh from the server to get the authoritative status.
-      const refreshed = await transferService.getAll();
-
-      const list =
-        refreshed?.transfers ??
-        refreshed?.data?.transfers ??
-        refreshed?.data ??
-        refreshed;
-
-      if (Array.isArray(list)) {
-        setTransfers(list);
+  // Fetch one transfer's details.
+  const fetchTransferById = useCallback(
+    async (transferId) => {
+      if (transferId == null || transferId === "") {
+        throw new Error("A valid transfer ID is required.");
       }
 
-      return result;
-    } catch (err) {
-      setError(
-        err.response?.data?.message ||
-          err.message ||
-          "Failed to cancel transfer."
-      );
-      throw err;
-    } finally {
-      setLoading(false);
-    }
-  }, []);
+      if (mountedRef.current) {
+        setError("");
+      }
 
-  // Get one transfer's details
-  const fetchTransferById = useCallback(async (transferId) => {
-    setError("");
-
-    try {
-      return await transferService.getById(transferId);
-    } catch (err) {
-      setError(
-        err.response?.data?.message ||
-          err.message ||
+      try {
+        return await transferService.getById(transferId);
+      } catch (err) {
+        setOperationError(
+          err,
           "Failed to load transfer details."
-      );
-      throw err;
-    }
-  }, []);
+        );
+        throw err;
+      }
+    },
+    [setOperationError]
+  );
 
-  // Refresh transfers
+  // Refresh transfers.
   const refreshTransfers = useCallback(
     (params = {}) => fetchTransfers(params),
     [fetchTransfers]
   );
 
-  // Initial fetch
+  // Clear error.
+  const clearError = useCallback(() => {
+    setError("");
+  }, []);
+
+  // Mount/unmount handling.
+  useEffect(() => {
+    mountedRef.current = true;
+
+    return () => {
+      mountedRef.current = false;
+      requestIdRef.current += 1;
+    };
+  }, []);
+
+  // Initial fetch.
   useEffect(() => {
     if (!autoFetch) return;
 
@@ -182,6 +300,7 @@ export default function useTransfer({ autoFetch = true } = {}) {
     setTransfers,
     loading,
     error,
+    clearError,
     fetchTransfers,
     fetchTransfersByAccount,
     createTransfer,

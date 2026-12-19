@@ -1,3 +1,5 @@
+
+import { useMemo } from "react";
 import {
   Wallet,
   TrendingUp,
@@ -5,6 +7,7 @@ import {
   PiggyBank,
   ArrowUpRight,
   ArrowDownRight,
+  Minus,
 } from "lucide-react";
 
 const formatCurrency = (value) =>
@@ -12,59 +15,59 @@ const formatCurrency = (value) =>
     style: "currency",
     currency: "INR",
     maximumFractionDigits: 2,
-  }).format(Number(value) || 0);
+  }).format(Number.isFinite(Number(value)) ? Number(value) : 0);
+
+const getValidNumber = (value) => {
+  const number = Number(value);
+  return Number.isFinite(number) ? number : null;
+};
 
 const cards = [
   {
     key: "balance",
     title: "Total Balance",
     icon: Wallet,
-    color: "var(--color-deep-navy)",
-    iconBg: "var(--color-card)",
-    iconColor: "var(--color-on-card)",
-    textColor: "var(--color-on-card)",
+    iconStyle: "bg-violet-50 text-violet-600",
+    accent: "bg-violet-500",
+    description: "Income minus expenses",
   },
   {
     key: "income",
     title: "Total Income",
     icon: TrendingUp,
-    color: "var(--color-income)",
-    iconBg: "rgba(34, 197, 139, 0.15)",
-    iconColor: "var(--color-income)",
-    textColor: "var(--color-on-card)",
+    iconStyle: "bg-emerald-50 text-emerald-600",
+    accent: "bg-emerald-500",
+    description: "Money received",
   },
   {
     key: "expense",
     title: "Total Expenses",
     icon: TrendingDown,
-    color: "var(--color-expenses)",
-    iconBg: "rgba(241, 108, 117, 0.15)",
-    iconColor: "var(--color-expenses)",
-    textColor: "var(--color-on-card)",
+    iconStyle: "bg-rose-50 text-rose-600",
+    accent: "bg-rose-500",
+    description: "Money spent",
   },
   {
     key: "savings",
     title: "Savings Rate",
     icon: PiggyBank,
-    color: "var(--color-deep-navy)",
-    iconBg: "var(--color-card)",
-    iconColor: "var(--color-on-card)",
-    textColor: "var(--color-on-card)",
+    iconStyle: "bg-amber-50 text-amber-600",
+    accent: "bg-amber-500",
+    description: "Income retained",
   },
 ];
 
-const getIconClass = (iconBg, iconColor) =>
-  `flex h-11 w-11 items-center justify-center rounded-xl ${iconBg === "var(--color-card)"
-    ? `bg-[var(--color-card)]`
-    : `bg-[${iconBg}]`}
-  ${iconColor !== undefined ? `text-[${iconColor}]` : ""}`;
-
-const formatNumber = (value) =>
-  new Intl.NumberFormat("en-IN", {
-    style: "currency",
-    currency: "INR",
-    maximumFractionDigits: 2,
-  }).format(Number(value) || 0);
+function SummarySkeleton() {
+  return (
+    <div className="animate-pulse" aria-hidden="true">
+      <div className="h-3.5 w-24 rounded bg-slate-100" />
+      <div className="mt-4 h-8 w-36 max-w-full rounded-lg bg-slate-100" />
+      <div className="mt-5 border-t border-slate-100 pt-3">
+        <div className="h-3 w-32 rounded bg-slate-100" />
+      </div>
+    </div>
+  );
+}
 
 export default function SummaryCards({
   transactions = [],
@@ -73,35 +76,38 @@ export default function SummaryCards({
   expense,
   loading = false,
 }) {
-  const totals = transactions.reduce(
-    (result, transaction) => {
-      const amount = Number(transaction.amount);
-      const type = String(transaction.type || "").toLowerCase();
+  const totals = useMemo(() => {
+    const safeTransactions = Array.isArray(transactions)
+      ? transactions
+      : [];
 
-      if (!Number.isFinite(amount) || amount < 0) return result;
+    return safeTransactions.reduce(
+      (result, transaction) => {
+        const amount = Number(transaction?.amount);
+        const type = String(transaction?.type || "").toLowerCase();
 
-      if (type === "income") result.income += amount;
-      if (type === "expense") result.expense += amount;
+        if (!Number.isFinite(amount) || amount < 0) {
+          return result;
+        }
 
-      return result;
-    },
-    { income: 0, expense: 0 }
-  );
+        if (type === "income") {
+          result.income += amount;
+        } else if (type === "expense") {
+          result.expense += amount;
+        }
 
-  const totalIncome =
-    income !== undefined && income !== null && Number.isFinite(Number(income))
-      ? Number(income)
-      : totals.income;
+        return result;
+      },
+      { income: 0, expense: 0 }
+    );
+  }, [transactions]);
 
-  const totalExpense =
-    expense !== undefined && expense !== null && Number.isFinite(Number(expense))
-      ? Number(expense)
-      : totals.expense;
+  const totalIncome = getValidNumber(income) ?? totals.income;
+
+  const totalExpense = getValidNumber(expense) ?? totals.expense;
 
   const totalBalance =
-    balance !== undefined && balance !== null && Number.isFinite(Number(balance))
-      ? Number(balance)
-      : totalIncome - totalExpense;
+    getValidNumber(balance) ?? totalIncome - totalExpense;
 
   const savingsRate =
     totalIncome > 0
@@ -116,7 +122,10 @@ export default function SummaryCards({
   };
 
   const descriptions = {
-    balance: "Income minus expenses",
+    balance:
+      totalBalance < 0
+        ? "Expenses exceed income"
+        : "Income minus expenses",
     income: "Money received",
     expense: "Money spent",
     savings:
@@ -128,64 +137,103 @@ export default function SummaryCards({
   return (
     <section
       aria-label="Financial summary"
+      aria-busy={loading}
       className="grid min-w-0 grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4"
     >
       {cards.map((card) => {
         const Icon = card.icon;
         const value = values[card.key];
 
+        const isNegative = value < 0;
+
         const displayValue =
           card.key === "savings"
             ? `${value.toFixed(1)}%`
             : formatCurrency(value);
 
-        const isNegative =
-          (card.key === "savings" || card.key === "balance") && value < 0;
+        const valueColor =
+          card.key === "income"
+            ? "text-emerald-700"
+            : card.key === "expense"
+              ? "text-slate-900"
+              : isNegative
+                ? "text-rose-600"
+                : "text-slate-900";
 
-        const IconClass = getIconClass(card.iconBg, card.iconColor);
+        const TrendIcon =
+          card.key === "income"
+            ? ArrowUpRight
+            : card.key === "expense"
+              ? ArrowDownRight
+              : isNegative
+                ? ArrowDownRight
+                : Minus;
+
+        const trendColor =
+          card.key === "income"
+            ? "text-emerald-600"
+            : card.key === "expense"
+              ? "text-rose-500"
+              : isNegative
+                ? "text-rose-600"
+                : "text-slate-400";
 
         return (
           <article
             key={card.key}
-            className="group min-w-0 rounded-2xl border border-[var(--color-border-light)]/10 bg-[var(--color-card)] p-5 shadow-sm transition duration-200 hover:-translate-y-0.5 hover:border-[var(--color-border-light)]/20 hover:shadow-sm sm:p-6"
+            className="group relative min-w-0 overflow-hidden rounded-2xl border border-slate-200/80 bg-white p-5 shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:border-violet-200 hover:shadow-md sm:p-5"
           >
+            {/* Top accent */}
+            <div
+              className={`absolute left-0 right-0 top-0 h-[3px] ${card.accent}`}
+            />
+
+            {/* Card header */}
             <div className="flex items-start justify-between gap-3">
               <div className="min-w-0 flex-1">
-                <p className="text-sm font-medium text-[var(--color-on-card-subtle)]">
+                <p className="text-sm font-semibold text-slate-500">
                   {card.title}
                 </p>
 
                 {loading ? (
-                  <div className="mt-3 h-8 w-36 max-w-full animate-pulse rounded-lg bg-[var(--color-state-info)]" />
+                  <div className="mt-3">
+                    <SummarySkeleton />
+                  </div>
                 ) : (
                   <p
-                    className={`mt-3 break-words text-2xl font-bold tracking-tight sm:text-[27px] ${
-                      isNegative ? "text-[var(--color-error)]" : `${card.textColor}`
-                    }`}
+                    className={`mt-3 break-words text-2xl font-extrabold tracking-tight tabular-nums sm:text-[26px] ${valueColor}`}
                   >
                     {displayValue}
                   </p>
                 )}
               </div>
 
-              <div className={IconClass}>
-                <Icon size={22} strokeWidth={1.9} />
+              <div
+                className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl ring-1 ring-inset ring-black/[0.02] transition-transform duration-200 group-hover:scale-105 ${card.iconStyle}`}
+              >
+                <Icon size={21} strokeWidth={1.9} />
               </div>
             </div>
 
-            <div className="mt-4 flex items-center gap-1.5 border-t border-[var(--color-border-light)]/10 pt-3">
-              {card.key === "income" && (
-                <ArrowUpRight size={15} className="shrink-0 text-[var(--color-income)]" />
-              )}
+            {/* Footer */}
+            {!loading && (
+              <div className="mt-5 flex min-w-0 items-center gap-2 border-t border-slate-100 pt-3.5">
+                <TrendIcon
+                  size={15}
+                  className={`shrink-0 ${trendColor}`}
+                />
 
-              {card.key === "expense" && (
-                <ArrowDownRight size={15} className="shrink-0 text-[var(--color-expenses)]" />
-              )}
+                <p className="min-w-0 truncate text-xs font-medium text-slate-500">
+                  {descriptions[card.key]}
+                </p>
+              </div>
+            )}
 
-              <p className="text-xs leading-5 text-[var(--color-on-card-subtle)]">
-                {descriptions[card.key]}
-              </p>
-            </div>
+            {loading && (
+              <div className="mt-5 border-t border-slate-100 pt-3.5">
+                <div className="h-3 w-32 animate-pulse rounded bg-slate-100" />
+              </div>
+            )}
           </article>
         );
       })}

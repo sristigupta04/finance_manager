@@ -8,6 +8,8 @@ const {
   getDashboardReport,
   getCategoryReport,
   getMonthlyReport,
+  exportReportCSV,
+  exportReportPDF,
 } = require("../controllers/reportController");
 
 // All report routes require authentication
@@ -21,5 +23,9 @@ router.get("/category", getCategoryReport);
 
 // GET /api/report/monthly
 router.get("/monthly", getMonthlyReport);
+
+// GET /api/report/export/csv and /api/report/export/pdf
+router.get("/export/csv", exportReportCSV);
+router.get("/export/pdf", exportReportPDF);
 
 module.exports = router;

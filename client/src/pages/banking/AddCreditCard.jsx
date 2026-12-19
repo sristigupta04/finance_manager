@@ -3,17 +3,16 @@ import { useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import {
   ArrowLeft,
-  Check,
+  CheckCircle2,
   CreditCard,
   Eye,
   EyeOff,
   LockKeyhole,
   Plus,
   ShieldCheck,
-  Wallet,
 } from "lucide-react";
 
-const STORAGE_KEY = "expenseTrackerCreditCards";
+import useCreditCard from "../../hooks/useCreditCard";
 
 const initialForm = {
   cardName: "",
@@ -29,21 +28,19 @@ const initialForm = {
   status: "Active",
 };
 
-function readCards() {
-  try {
-    const data = JSON.parse(localStorage.getItem(STORAGE_KEY) || "[]");
-    return Array.isArray(data) ? data : [];
-  } catch {
-    return [];
-  }
-}
+const currencies = [
+  { value: "INR", label: "INR — Indian Rupee (₹)" },
+  { value: "USD", label: "USD — US Dollar ($)" },
+  { value: "EUR", label: "EUR — Euro (€)" },
+  { value: "GBP", label: "GBP — British Pound (£)" },
+];
 
-function toNumber(value) {
+const toNumber = (value) => {
   const number = Number(value);
   return Number.isFinite(number) ? number : 0;
-}
+};
 
-function formatMoney(amount, currency = "INR") {
+const formatMoney = (amount, currency = "INR") => {
   try {
     return new Intl.NumberFormat("en-IN", {
       style: "currency",
@@ -53,17 +50,19 @@ function formatMoney(amount, currency = "INR") {
   } catch {
     return `${currency} ${toNumber(amount).toLocaleString("en-IN")}`;
   }
-}
+};
 
 function Field({ label, name, error, required, children }) {
   return (
-    <div>
+    <div className="min-w-0">
       <label
         htmlFor={name}
         className="text-sm font-semibold text-slate-700"
       >
         {label}
-        {required && <span className="ml-1 text-rose-500">*</span>}
+        {required && (
+          <span className="ml-1 text-rose-500">*</span>
+        )}
       </label>
 
       {children}
@@ -80,14 +79,22 @@ function Field({ label, name, error, required, children }) {
 export default function AddCreditCard() {
   const navigate = useNavigate();
 
+  const {
+    creditCards = [],
+    createCreditCard,
+    loading: hookLoading,
+    error: hookError,
+    clearError,
+  } = useCreditCard({ autoFetch: true });
+
   const [form, setForm] = useState(initialForm);
   const [errors, setErrors] = useState({});
-  const [message, setMessage] = useState("");
+  const [success, setSuccess] = useState(false);
   const [showDigits, setShowDigits] = useState(false);
   const [saving, setSaving] = useState(false);
 
   const inputClass =
-    "mt-2 w-full rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm text-slate-800 outline-none transition placeholder:text-slate-400 focus:border-blue-500 focus:ring-4 focus:ring-blue-100";
+    "mt-2 w-full rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm text-slate-800 outline-none transition placeholder:text-slate-400 focus:border-violet-500 focus:ring-4 focus:ring-violet-100 disabled:cursor-not-allowed disabled:bg-slate-50";
 
   const creditLimit = toNumber(form.creditLimit);
   const outstanding = toNumber(form.outstandingAmount);
@@ -95,7 +102,11 @@ export default function AddCreditCard() {
 
   const utilization = useMemo(() => {
     if (creditLimit <= 0) return 0;
-    return Math.min(100, (outstanding / creditLimit) * 100);
+
+    return Math.min(
+      100,
+      (outstanding / creditLimit) * 100
+    );
   }, [creditLimit, outstanding]);
 
   const updateField = (event) => {
@@ -112,7 +123,20 @@ export default function AddCreditCard() {
       submit: "",
     }));
 
-    setMessage("");
+    setSuccess(false);
+    clearError?.();
+  };
+
+  const validateAmount = (value) => {
+    if (
+      value === "" ||
+      !Number.isFinite(Number(value)) ||
+      Number(value) < 0
+    ) {
+      return false;
+    }
+
+    return Number.isInteger(Number(value) * 100);
   };
 
   const validate = () => {
@@ -137,17 +161,18 @@ export default function AddCreditCard() {
     if (
       form.creditLimit === "" ||
       !Number.isFinite(limit) ||
-      limit <= 0
+      limit <= 0 ||
+      !validateAmount(form.creditLimit)
     ) {
-      nextErrors.creditLimit = "Credit limit must be greater than zero.";
+      nextErrors.creditLimit =
+        "Enter a valid credit limit with maximum two decimal places.";
     }
 
     if (
-      form.outstandingAmount === "" ||
-      !Number.isFinite(currentOutstanding) ||
-      currentOutstanding < 0
+      !validateAmount(form.outstandingAmount)
     ) {
-      nextErrors.outstandingAmount = "Enter a valid outstanding amount.";
+      nextErrors.outstandingAmount =
+        "Enter a valid outstanding amount.";
     } else if (
       Number.isFinite(limit) &&
       limit > 0 &&
@@ -157,16 +182,9 @@ export default function AddCreditCard() {
         "Outstanding amount cannot exceed the credit limit.";
     }
 
-    if (
-      form.minimumDue === "" ||
-      !Number.isFinite(minimumDue) ||
-      minimumDue < 0
-    ) {
+    if (!validateAmount(form.minimumDue)) {
       nextErrors.minimumDue = "Enter a valid minimum due.";
-    } else if (
-      Number.isFinite(currentOutstanding) &&
-      minimumDue > currentOutstanding
-    ) {
+    } else if (minimumDue > currentOutstanding) {
       nextErrors.minimumDue =
         "Minimum due cannot exceed the outstanding amount.";
     }
@@ -186,40 +204,50 @@ export default function AddCreditCard() {
     }
 
     setErrors(nextErrors);
+
     return Object.keys(nextErrors).length === 0;
   };
 
-  const handleSubmit = (event) => {
+  const handleSubmit = async (event) => {
     event.preventDefault();
-    setMessage("");
+
+    if (saving) return;
+
+    setSuccess(false);
 
     if (!validate()) return;
 
     setSaving(true);
+    clearError?.();
 
     try {
-      const saved = readCards();
+      // Duplicate check against accounts fetched from backend.
+      const duplicate = creditCards.some((card) => {
+        const existingBank = String(
+          card.bankName || ""
+        ).trim().toLowerCase();
 
-      const duplicate = saved.some(
-        (card) =>
-          String(card.bankName || "").trim().toLowerCase() ===
-            form.bankName.trim().toLowerCase() &&
-          String(card.lastFourDigits || "") === form.lastFourDigits
-      );
+        const existingDigits = String(
+          card.lastFourDigits ??
+          card.cardNumber ??
+          ""
+        ).replace(/\D/g, "").slice(-4);
+
+        return (
+          existingBank === form.bankName.trim().toLowerCase() &&
+          existingDigits === form.lastFourDigits
+        );
+      });
 
       if (duplicate) {
         setErrors({
           lastFourDigits:
             "A card with this bank and last four digits already exists.",
         });
-        setSaving(false);
         return;
       }
 
-      const card = {
-        id:
-          globalThis.crypto?.randomUUID?.() ||
-          `${Date.now()}-${Math.random().toString(16).slice(2)}`,
+      const payload = {
         ...form,
         cardName: form.cardName.trim(),
         bankName: form.bankName.trim(),
@@ -228,37 +256,38 @@ export default function AddCreditCard() {
         outstandingAmount: outstanding,
         availableLimit,
         minimumDue: toNumber(form.minimumDue),
-        createdAt: new Date().toISOString(),
       };
 
-      localStorage.setItem(
-        STORAGE_KEY,
-        JSON.stringify([...saved, card])
-      );
+      await createCreditCard(payload);
 
-      setForm(initialForm);
+      setForm({ ...initialForm });
       setErrors({});
-      setMessage("Credit card saved successfully.");
+      setShowDigits(false);
+      setSuccess(true);
     } catch (error) {
-      console.error("Could not save credit card:", error);
-
       setErrors({
-        submit: "Unable to save. Check browser storage and try again.",
+        submit:
+          error?.response?.data?.message ||
+          error?.message ||
+          hookError ||
+          "Unable to save credit card. Please try again.",
       });
     } finally {
       setSaving(false);
     }
   };
 
+  const busy = saving || hookLoading;
+
   return (
-    <main className="min-h-screen bg-slate-50 px-4 py-6 sm:px-6 lg:px-8">
+    <main className="min-h-screen bg-[#f7f8fc] px-4 py-6 sm:px-6 lg:px-8">
       <div className="mx-auto max-w-5xl">
 
         {/* Back */}
         <button
           type="button"
           onClick={() => navigate(-1)}
-          className="mb-5 inline-flex items-center gap-2 text-sm font-semibold text-slate-600 transition hover:text-[#0D21A1]"
+          className="mb-6 inline-flex items-center gap-2 text-sm font-semibold text-slate-500 transition hover:text-violet-700"
         >
           <ArrowLeft size={17} />
           Back
@@ -266,79 +295,133 @@ export default function AddCreditCard() {
 
         {/* Header */}
         <header className="mb-7">
-          <p className="text-sm font-semibold uppercase tracking-wider text-[#2563EB]">
-            Banking / Credit Cards
-          </p>
+          <div className="mb-2 flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-violet-600">
+            <span>Banking</span>
+            <span className="text-slate-300">/</span>
+            <span>Credit Cards</span>
+          </div>
 
-          <h1 className="mt-2 text-2xl font-extrabold tracking-tight text-slate-900 sm:text-3xl">
+          <h1 className="text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl">
             Add Credit Card
           </h1>
 
-          <p className="mt-2 text-sm text-slate-500">
-            Track your credit limit, outstanding balance and payment dates.
+          <p className="mt-2 text-sm leading-6 text-slate-500">
+            Track your credit limit, outstanding balance
+            and upcoming payment dates.
           </p>
         </header>
 
-        {/* Live Card Preview */}
-        <section className="mb-6 overflow-hidden rounded-2xl bg-gradient-to-br from-[#03045E] via-[#023E8A] to-[#2563EB] p-6 text-white shadow-lg sm:p-8">
-          <div className="flex items-start justify-between gap-4">
+        {/* Success */}
+        {success && (
+          <div
+            role="status"
+            className="mb-5 flex flex-col gap-3 rounded-xl border border-emerald-200 bg-emerald-50 p-4 sm:flex-row sm:items-center sm:justify-between"
+          >
+            <div className="flex items-center gap-2 text-sm font-semibold text-emerald-800">
+              <CheckCircle2 size={19} />
+              Credit card added successfully.
+            </div>
+
+            <Link
+              to="/credit-cards"
+              className="text-sm font-semibold text-emerald-800 underline underline-offset-4"
+            >
+              View cards
+            </Link>
+          </div>
+        )}
+
+        {/* Card Preview */}
+        <section className="mb-6 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-7">
+          <div className="flex items-center justify-between gap-3">
+            <div className="flex items-center gap-2 text-sm font-semibold text-slate-600">
+              <CreditCard size={19} className="text-violet-600" />
+              Card preview
+            </div>
+
+            <span className="rounded-full bg-violet-50 px-3 py-1 text-xs font-semibold text-violet-700">
+              {form.status}
+            </span>
+          </div>
+
+          <div className="mt-6 flex flex-col justify-between gap-6 sm:flex-row sm:items-start">
             <div className="min-w-0">
-              <p className="text-sm text-blue-100">
+              <p className="text-sm font-medium text-slate-500">
                 {form.bankName || "Bank name"}
               </p>
 
-              <h2 className="mt-2 break-words text-xl font-bold">
+              <h2 className="mt-1 break-words text-xl font-bold text-slate-900">
                 {form.cardName || "Your Credit Card"}
               </h2>
 
-              <div className="mt-5 flex items-center gap-3">
-                <span className="text-lg tracking-[0.2em]">
-                  {showDigits && form.lastFourDigits
-                    ? `•••• •••• •••• ${form.lastFourDigits}`
+              <div className="mt-4 flex items-center gap-3">
+                <span className="font-mono text-base font-semibold tracking-wider text-slate-700">
+                  {showDigits
+                    ? `•••• •••• •••• ${form.lastFourDigits || "••••"}`
                     : `•••• •••• •••• ${form.lastFourDigits || "••••"}`}
                 </span>
 
                 <button
                   type="button"
                   onClick={() => setShowDigits((value) => !value)}
-                  aria-label={showDigits ? "Hide card digits" : "Show card digits"}
-                  className="rounded-lg p-1.5 text-blue-100 transition hover:bg-white/10"
+                  aria-label={
+                    showDigits ? "Hide card digits" : "Show card digits"
+                  }
+                  className="rounded-lg p-1.5 text-slate-400 transition hover:bg-slate-100 hover:text-violet-600"
                 >
-                  {showDigits ? <EyeOff size={17} /> : <Eye size={17} />}
+                  {showDigits ? (
+                    <EyeOff size={17} />
+                  ) : (
+                    <Eye size={17} />
+                  )}
                 </button>
               </div>
             </div>
 
-            <div className="shrink-0 rounded-lg border border-white/30 px-3 py-1.5 text-xs font-semibold">
+            <span className="w-fit rounded-lg bg-slate-100 px-3 py-1.5 text-xs font-bold text-slate-600">
               {form.cardType}
-            </div>
+            </span>
           </div>
 
-          <div className="mt-8 grid grid-cols-2 gap-5">
+          <div className="mt-7 grid grid-cols-2 gap-5 border-t border-slate-100 pt-5">
             <div>
-              <p className="text-xs text-blue-100">Credit limit</p>
-              <p className="mt-1 break-words text-xl font-bold">
-                {formatMoney(form.creditLimit, form.currency)}
+              <p className="text-xs font-medium text-slate-400">
+                Credit limit
+              </p>
+              <p className="mt-1 break-words text-lg font-bold text-slate-900 sm:text-xl">
+                {formatMoney(creditLimit, form.currency)}
               </p>
             </div>
 
             <div>
-              <p className="text-xs text-blue-100">Available limit</p>
-              <p className="mt-1 break-words text-xl font-bold">
+              <p className="text-xs font-medium text-slate-400">
+                Available limit
+              </p>
+              <p className="mt-1 break-words text-lg font-bold text-emerald-600 sm:text-xl">
                 {formatMoney(availableLimit, form.currency)}
               </p>
             </div>
           </div>
 
           <div className="mt-6">
-            <div className="flex justify-between text-xs text-blue-100">
-              <span>Credit utilization</span>
-              <span>{utilization.toFixed(1)}%</span>
+            <div className="flex justify-between gap-3 text-xs">
+              <span className="font-medium text-slate-500">
+                Credit utilization
+              </span>
+              <span className="font-bold text-slate-700">
+                {utilization.toFixed(1)}%
+              </span>
             </div>
 
-            <div className="mt-2 h-2 overflow-hidden rounded-full bg-white/20">
+            <div className="mt-2 h-2 overflow-hidden rounded-full bg-slate-100">
               <div
-                className="h-full rounded-full bg-white transition-all"
+                className={`h-full rounded-full transition-all ${
+                  utilization >= 75
+                    ? "bg-rose-500"
+                    : utilization >= 40
+                      ? "bg-amber-500"
+                      : "bg-emerald-500"
+                }`}
                 style={{ width: `${utilization}%` }}
               />
             </div>
@@ -351,36 +434,17 @@ export default function AddCreditCard() {
           noValidate
           className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-8"
         >
-          {message && (
+          {(errors.submit || hookError) && (
             <div
-              role="status"
-              className="mb-6 flex flex-col gap-3 rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-800 sm:flex-row sm:items-center sm:justify-between"
+              role="alert"
+              className="mb-5 rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-700"
             >
-              <div className="flex items-center gap-2">
-                <Check size={18} />
-                {message}
-              </div>
-
-              <Link
-                to="/credit-cards"
-                className="font-semibold underline"
-              >
-                View cards
-              </Link>
+              {errors.submit || hookError}
             </div>
           )}
 
-          {errors.submit && (
-            <p
-              role="alert"
-              className="mb-5 rounded-xl bg-rose-50 p-3 text-sm text-rose-700"
-            >
-              {errors.submit}
-            </p>
-          )}
-
-          <div className="mb-6 flex items-center gap-3">
-            <div className="rounded-xl bg-blue-50 p-2.5 text-[#0D21A1]">
+          <div className="mb-7 flex items-center gap-3 border-b border-slate-100 pb-5">
+            <div className="rounded-xl bg-violet-50 p-3 text-violet-700">
               <CreditCard size={21} />
             </div>
 
@@ -388,13 +452,14 @@ export default function AddCreditCard() {
               <h2 className="font-bold text-slate-900">
                 Card Information
               </h2>
-              <p className="text-xs text-slate-500">
-                Enter your card details below.
+              <p className="mt-1 text-xs text-slate-500">
+                Enter your credit card information below.
               </p>
             </div>
           </div>
 
           <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
+
             <Field
               label="Card nickname"
               name="cardName"
@@ -407,8 +472,9 @@ export default function AddCreditCard() {
                 value={form.cardName}
                 onChange={updateField}
                 placeholder="e.g. My Shopping Card"
-                className={inputClass}
                 maxLength={50}
+                className={inputClass}
+                disabled={busy}
               />
             </Field>
 
@@ -424,8 +490,9 @@ export default function AddCreditCard() {
                 value={form.bankName}
                 onChange={updateField}
                 placeholder="e.g. HDFC Bank"
-                className={inputClass}
                 maxLength={60}
+                className={inputClass}
+                disabled={busy}
               />
             </Field>
 
@@ -452,14 +519,21 @@ export default function AddCreditCard() {
                     lastFourDigits: "",
                     submit: "",
                   }));
-                  setMessage("");
+
+                  setSuccess(false);
+                  clearError?.();
                 }}
                 inputMode="numeric"
                 autoComplete="off"
                 maxLength={4}
                 placeholder="1234"
                 className={inputClass}
+                disabled={busy}
               />
+
+              <p className="mt-1.5 text-xs text-slate-400">
+                Only the last four digits are stored.
+              </p>
             </Field>
 
             <Field label="Card type" name="cardType">
@@ -469,6 +543,7 @@ export default function AddCreditCard() {
                 value={form.cardType}
                 onChange={updateField}
                 className={inputClass}
+                disabled={busy}
               >
                 <option value="Credit">Credit Card</option>
               </select>
@@ -490,6 +565,7 @@ export default function AddCreditCard() {
                 onChange={updateField}
                 placeholder="50000"
                 className={inputClass}
+                disabled={busy}
               />
             </Field>
 
@@ -509,6 +585,7 @@ export default function AddCreditCard() {
                 onChange={updateField}
                 placeholder="0"
                 className={inputClass}
+                disabled={busy}
               />
             </Field>
 
@@ -525,6 +602,7 @@ export default function AddCreditCard() {
                 value={form.statementDate}
                 onChange={updateField}
                 className={inputClass}
+                disabled={busy}
               />
             </Field>
 
@@ -540,7 +618,9 @@ export default function AddCreditCard() {
                 type="date"
                 value={form.dueDate}
                 onChange={updateField}
+                min={form.statementDate || undefined}
                 className={inputClass}
+                disabled={busy}
               />
             </Field>
 
@@ -560,6 +640,7 @@ export default function AddCreditCard() {
                 onChange={updateField}
                 placeholder="0"
                 className={inputClass}
+                disabled={busy}
               />
             </Field>
 
@@ -570,11 +651,16 @@ export default function AddCreditCard() {
                 value={form.currency}
                 onChange={updateField}
                 className={inputClass}
+                disabled={busy}
               >
-                <option value="INR">INR — Indian Rupee (₹)</option>
-                <option value="USD">USD — US Dollar ($)</option>
-                <option value="EUR">EUR — Euro (€)</option>
-                <option value="GBP">GBP — British Pound (£)</option>
+                {currencies.map((currency) => (
+                  <option
+                    key={currency.value}
+                    value={currency.value}
+                  >
+                    {currency.label}
+                  </option>
+                ))}
               </select>
             </Field>
 
@@ -585,6 +671,7 @@ export default function AddCreditCard() {
                 value={form.status}
                 onChange={updateField}
                 className={inputClass}
+                disabled={busy}
               >
                 <option value="Active">Active</option>
                 <option value="Archived">Archived</option>
@@ -592,45 +679,44 @@ export default function AddCreditCard() {
             </Field>
           </div>
 
-          {/* Security Note */}
-          <div className="mt-7 flex items-start gap-3 rounded-xl border border-blue-100 bg-blue-50 p-4">
+          {/* Security */}
+          <div className="mt-7 flex items-start gap-3 rounded-xl border border-slate-200 bg-slate-50 p-4">
             <LockKeyhole
               size={19}
-              className="mt-0.5 shrink-0 text-[#0D21A1]"
+              className="mt-0.5 shrink-0 text-violet-600"
             />
 
             <div>
-              <p className="text-sm font-semibold text-blue-950">
+              <p className="text-sm font-semibold text-slate-800">
                 Keep your card information safe
               </p>
-
-              <p className="mt-1 text-xs leading-5 text-blue-900/75">
-                Enter only the last four digits. Never enter your full card
-                number, CVV, PIN or OTP.
+              <p className="mt-1 text-xs leading-5 text-slate-500">
+                Never enter your full card number, CVV,
+                PIN or OTP. Only the last four digits are required.
               </p>
             </div>
           </div>
 
-          {/* Buttons */}
+          {/* Actions */}
           <div className="mt-8 flex flex-col-reverse gap-3 border-t border-slate-100 pt-6 sm:flex-row sm:justify-end">
             <button
               type="button"
               onClick={() => navigate(-1)}
-              disabled={saving}
-              className="rounded-xl border border-slate-200 px-5 py-3 text-sm font-semibold text-slate-700 transition hover:bg-slate-50 disabled:opacity-50"
+              disabled={busy}
+              className="rounded-xl border border-slate-200 px-5 py-3 text-sm font-semibold text-slate-600 transition hover:bg-slate-50 disabled:opacity-50"
             >
               Cancel
             </button>
 
             <button
               type="submit"
-              disabled={saving}
-              className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#0D21A1] px-6 py-3 text-sm font-semibold text-white shadow-sm transition hover:bg-[#03045E] disabled:cursor-not-allowed disabled:opacity-60"
+              disabled={busy}
+              className="inline-flex items-center justify-center gap-2 rounded-xl bg-violet-600 px-6 py-3 text-sm font-semibold text-white transition hover:bg-violet-700 disabled:cursor-not-allowed disabled:opacity-60"
             >
-              {saving ? (
+              {busy ? (
                 <>
                   <span className="h-4 w-4 animate-spin rounded-full border-2 border-white/30 border-t-white" />
-                  Saving...
+                  Saving card...
                 </>
               ) : (
                 <>
@@ -642,10 +728,9 @@ export default function AddCreditCard() {
           </div>
         </form>
 
-        <div className="mt-4 flex items-start gap-2 text-xs leading-5 text-slate-500">
-          <ShieldCheck size={15} className="mt-0.5 shrink-0" />
-          Demo mode: card details are saved in this browser's local storage.
-          No live bank connection or server storage is configured.
+        <div className="mt-4 flex items-center gap-2 text-xs text-slate-400">
+          <ShieldCheck size={15} />
+          Credit card information is submitted through the Finora backend API.
         </div>
       </div>
     </main>

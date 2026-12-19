@@ -1,43 +1,40 @@
+
 import {
   Wallet,
   Pencil,
   Trash2,
   TrendingUp,
   AlertTriangle,
+  CheckCircle2,
+  CircleDollarSign,
 } from "lucide-react";
 
 import formatCurrency from "../../utils/formatCurrency";
 
-// Design token colors
-const bgCardColor = "var(--color-card)";
-const onCardColor = "var(--color-on-card)";
-const onCardSubtleColor = "var(--color-on-card-subtle)";
-const borderLightColor = "var(--color-border-light)";
-const incomeColor = "var(--color-income)";
-const expensesColor = "var(--color-expenses)";
-const deepNavyColor = "var(--color-deep-navy)";
-
-// Color mapping for budget status
 const statusColors = {
   overBudget: {
-    bg: "rgba(241, 108, 117, 0.15)",
-    text: expensesColor,
-    border: "rgba(248, 113, 113, 0.3)",
+    bg: "rgba(241, 108, 117, 0.12)",
+    text: "var(--color-expenses)",
+    border: "rgba(248, 113, 113, 0.28)",
+    progress: "var(--color-expenses)",
   },
   nearLimit: {
-    bg: "rgba(245, 158, 11, 0.15)",
+    bg: "rgba(245, 158, 11, 0.12)",
     text: "var(--color-warning)",
-    border: "rgba(245, 158, 11, 0.3)",
+    border: "rgba(245, 158, 11, 0.28)",
+    progress: "var(--color-warning)",
   },
   onTrack: {
-    bg: "rgba(34, 197, 139, 0.15)",
-    text: incomeColor,
-    border: "rgba(34, 197, 139, 0.3)",
+    bg: "rgba(34, 197, 139, 0.12)",
+    text: "var(--color-income)",
+    border: "rgba(34, 197, 139, 0.25)",
+    progress: "var(--color-income)",
   },
   noLimit: {
-    bg: "rgba(100, 116, 139, 0.15)",
-    text: onCardSubtleColor,
-    border: "rgba(100, 116, 139, 0.3)",
+    bg: "rgba(100, 116, 139, 0.12)",
+    text: "var(--color-on-card-subtle)",
+    border: "rgba(100, 116, 139, 0.25)",
+    progress: "var(--color-on-card-subtle)",
   },
 };
 
@@ -76,8 +73,8 @@ export default function BudgetCard({
         ? "No limit set"
         : "On track";
 
-  // Determine status category
   let statusCategory = "onTrack";
+
   if (isOverBudget) statusCategory = "overBudget";
   else if (isNearLimit) statusCategory = "nearLimit";
   else if (limit === 0) statusCategory = "noLimit";
@@ -99,23 +96,37 @@ export default function BudgetCard({
     }
   };
 
+  const StatusIcon = isOverBudget || isNearLimit
+    ? AlertTriangle
+    : limit === 0
+      ? CircleDollarSign
+      : CheckCircle2;
+
   return (
-    <article
-      className="rounded-2xl border border-[var(--color-border-light)]/10 p-5 shadow-sm transition duration-200 hover:-translate-y-0.5 hover:shadow-sm sm:p-6"
-    >
-      <div className="flex items-start justify-between gap-3">
+    <article className="group relative overflow-hidden rounded-2xl border border-[var(--color-border-light)] bg-[var(--color-card)] p-5 shadow-sm transition-all duration-300 hover:-translate-y-1 hover:shadow-lg sm:p-6">
+      {/* Decorative accent */}
+      <div
+        className="pointer-events-none absolute right-0 top-0 h-28 w-28 rounded-full opacity-[0.06] blur-2xl"
+        style={{ backgroundColor: statusConfig.progress }}
+      />
+
+      {/* Header */}
+      <div className="relative flex items-start justify-between gap-3">
         <div className="flex min-w-0 items-center gap-3">
           <div
-            className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-[rgba(34,197,139,0.15)] text-[var(--color-income)]"
+            className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl"
+            style={{
+              backgroundColor: statusConfig.bg,
+              color: statusConfig.text,
+            }}
           >
-            <Wallet size={23} />
+            <Wallet size={22} strokeWidth={2} />
           </div>
 
           <div className="min-w-0">
-            <h3 className="truncate font-bold text-[var(--color-on-card)]">
+            <h3 className="truncate text-base font-bold text-[var(--color-on-card)]">
               {category}
             </h3>
-
             <p className="mt-1 text-xs text-[var(--color-on-card-subtle)]">
               Spending budget
             </p>
@@ -126,54 +137,73 @@ export default function BudgetCard({
           <button
             type="button"
             onClick={handleEditClick}
-            disabled={!handleEdit}
+            disabled={typeof handleEdit !== "function"}
             aria-label={`Edit ${category} budget`}
             title="Edit budget"
-            className="rounded-lg p-2 text-[var(--color-on-card-subtle)] transition hover:bg-[rgba(255,255,255,0.02)] hover:text-[var(--color-income)] disabled:cursor-not-allowed disabled:opacity-40"
+            className="rounded-xl p-2.5 text-[var(--color-on-card-subtle)] transition hover:bg-[rgba(124,58,237,0.10)] hover:text-violet-500 disabled:cursor-not-allowed disabled:opacity-40"
           >
-            <Pencil size={17} />
+            <Pencil size={16} />
           </button>
 
           <button
             type="button"
             onClick={handleDeleteClick}
-            disabled={!handleDelete || budgetId == null}
+            disabled={typeof handleDelete !== "function" || budgetId == null}
             aria-label={`Delete ${category} budget`}
             title="Delete budget"
-            className="rounded-lg p-2 text-[var(--color-on-card-subtle)] transition hover:bg-[rgba(255,255,255,0.02)] hover:text-[var(--color-expenses)] disabled:cursor-not-allowed disabled:opacity-40"
+            className="rounded-xl p-2.5 text-[var(--color-on-card-subtle)] transition hover:bg-[rgba(241,108,117,0.12)] hover:text-[var(--color-expenses)] disabled:cursor-not-allowed disabled:opacity-40"
           >
-            <Trash2 size={17} />
+            <Trash2 size={16} />
           </button>
         </div>
       </div>
 
-      <div className="mt-6 flex items-end justify-between gap-3">
-        <div>
+      {/* Spending overview */}
+      <div className="relative mt-7 flex items-end justify-between gap-3">
+        <div className="min-w-0">
           <p className="text-xs font-medium text-[var(--color-on-card-subtle)]">
             Amount spent
           </p>
 
-          <p className="mt-1 text-2xl font-bold tracking-tight text-[var(--color-on-card)]">
+          <p className="mt-1.5 break-words text-2xl font-bold tracking-tight text-[var(--color-on-card)] sm:text-3xl">
             {formatCurrency(spent)}
           </p>
         </div>
 
         <span
-          className="inline-flex items-center gap-1 rounded-full px-2.5 py-1.5 text-xs font-semibold"
+          className="inline-flex shrink-0 items-center gap-1.5 rounded-full border px-2.5 py-1.5 text-xs font-semibold"
+          style={{
+            backgroundColor: statusConfig.bg,
+            color: statusConfig.text,
+            borderColor: statusConfig.border,
+          }}
         >
-          {isOverBudget || isNearLimit ? (
-            <AlertTriangle size={13} />
-          ) : (
-            <TrendingUp size={13} />
-          )}
-
+          <StatusIcon size={13} />
           {status}
         </span>
       </div>
 
-      <div className="mt-5">
+      {/* Progress */}
+      <div className="mt-7">
+        <div className="mb-2.5 flex items-center justify-between gap-3">
+          <span className="text-xs font-semibold text-[var(--color-on-card)]">
+            Budget utilization
+          </span>
+
+          <span
+            className="text-sm font-bold tabular-nums"
+            style={{ color: statusConfig.text }}
+          >
+            {limit > 0 ? `${percentage.toFixed(0)}%` : "—"}
+          </span>
+        </div>
+
         <div
-          className="h-2.5 overflow-hidden rounded-full bg-[rgba(255,255,255,0.1)]"
+          className="h-2.5 overflow-hidden rounded-full"
+          style={{
+            backgroundColor: "var(--color-border-light)",
+            opacity: 0.8,
+          }}
           role="progressbar"
           aria-label={`${category} budget usage`}
           aria-valuemin={0}
@@ -186,37 +216,59 @@ export default function BudgetCard({
           }
         >
           <div
-            className="h-full rounded-full transition-all duration-500"
+            className="h-full rounded-full transition-all duration-700 ease-out"
             style={{
               width: `${progress}%`,
-              backgroundColor: isOverBudget
-                ? "rgba(241, 108, 117, 0.7)"
-                : isNearLimit
-                  ? "rgba(245, 158, 11, 0.7)"
-                  : "rgba(34, 197, 139, 0.7)",
+              backgroundColor: statusConfig.progress,
             }}
           />
         </div>
 
-        <div className="mt-2 flex items-center justify-between gap-2 text-xs">
-          <span className="font-medium text-[var(--color-on-card-subtle)]">
-            {limit > 0 ? `${percentage.toFixed(0)}% used` : "No limit"}
+        <div className="mt-2.5 flex items-center justify-between gap-2">
+          <span className="text-xs text-[var(--color-on-card-subtle)]">
+            {formatCurrency(spent)} spent
           </span>
 
-          <span className="text-[var(--color-on-card-subtle)]">
+          <span className="text-xs font-medium text-[var(--color-on-card-subtle)]">
             Limit: {formatCurrency(limit)}
           </span>
         </div>
       </div>
 
-      <div className="mt-5 flex items-center justify-between gap-3 border-t border-[var(--color-border-light)]/10 pt-4">
-        <span className="text-sm text-[var(--color-on-card-subtle)]">
-          {remaining >= 0 ? "Remaining" : "Over limit"}
-        </span>
+      {/* Bottom information */}
+      <div className="mt-6 border-t border-[var(--color-border-light)] pt-4">
+        <div className="flex items-center justify-between gap-3">
+          <div>
+            <p className="text-xs text-[var(--color-on-card-subtle)]">
+              {remaining >= 0 ? "Remaining budget" : "Amount over limit"}
+            </p>
 
-        <span className="text-sm font-bold">
-          {formatCurrency(Math.abs(remaining))}
-        </span>
+            <p
+              className="mt-1.5 text-lg font-bold"
+              style={{
+                color: remaining < 0
+                  ? "var(--color-expenses)"
+                  : "var(--color-on-card)",
+              }}
+            >
+              {formatCurrency(Math.abs(remaining))}
+            </p>
+          </div>
+
+          <div
+            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl"
+            style={{
+              backgroundColor: statusConfig.bg,
+              color: statusConfig.text,
+            }}
+          >
+            {isOverBudget ? (
+              <AlertTriangle size={19} />
+            ) : (
+              <TrendingUp size={19} />
+            )}
+          </div>
+        </div>
       </div>
     </article>
   );

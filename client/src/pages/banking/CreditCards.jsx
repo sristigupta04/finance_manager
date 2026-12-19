@@ -13,273 +13,562 @@ import {
   Trash2,
   ShieldCheck,
   AlertCircle,
+  RefreshCw,
+  LoaderCircle,
+  CheckCircle2,
+  X,
 } from "lucide-react";
 
-const STORAGE_KEY = "expenseTrackerCreditCards";
+import useCreditCard from "../../hooks/useCreditCard";
 
-function readCards() {
-  try {
-    const data = JSON.parse(localStorage.getItem(STORAGE_KEY) || "[]");
-    return Array.isArray(data) ? data : [];
-  } catch {
-    return [];
-  }
+function getId(card) {
+  return card?._id ?? card?.id ?? "";
 }
 
-const formatCurrency = (amount, currency = "INR") => {
+function getCardBalances(card) {
+  const limit = Math.max(0, Number(card.creditLimit) || 0);
+
+  const rawOutstanding =
+    card.outstandingAmount ?? card.outstandingBalance;
+
+  let outstanding;
+
+  if (rawOutstanding !== undefined && rawOutstanding !== null) {
+    outstanding = Math.max(0, Number(rawOutstanding) || 0);
+  } else if (card.availableLimit !== undefined && card.availableLimit !== null) {
+    outstanding = Math.max(
+      0,
+      limit - Math.max(0, Number(card.availableLimit) || 0)
+    );
+  } else {
+    outstanding = 0;
+  }
+
+  return {
+    limit,
+    outstanding,
+    available: Math.max(0, limit - outstanding),
+  };
+}
+
+function formatCurrency(amount, currency = "INR") {
+  const value = Number(amount);
+  const safeValue = Number.isFinite(value) ? value : 0;
+
   try {
     return new Intl.NumberFormat("en-IN", {
       style: "currency",
       currency,
       maximumFractionDigits: 2,
-    }).format(Number(amount) || 0);
+    }).format(safeValue);
   } catch {
-    return `₹${(Number(amount) || 0).toLocaleString("en-IN")}`;
+    return `${currency} ${safeValue.toLocaleString("en-IN")}`;
   }
-};
+}
+
+function formatCurrencyTotals(totals) {
+  const entries = Object.entries(totals);
+
+  if (entries.length === 0) return formatCurrency(0);
+
+  return entries
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([currency, amount]) => formatCurrency(amount, currency))
+    .join(" · ");
+}
+
+function getUtilizationGroups(cards) {
+  const groups = {};
+
+  cards.forEach((card) => {
+    const currency = card.currency || "INR";
+    const { limit, outstanding } = getCardBalances(card);
+
+    if (!groups[currency]) {
+      groups[currency] = {
+        limit: 0,
+        outstanding: 0,
+      };
+    }
+
+    groups[currency].limit += limit;
+    groups[currency].outstanding += outstanding;
+  });
+
+  return Object.entries(groups)
+    .map(([currency, values]) => ({
+      currency,
+      ...values,
+      percentage:
+        values.limit > 0
+          ? Math.min(100, (values.outstanding / values.limit) * 100)
+          : 0,
+    }))
+    .sort((a, b) => a.currency.localeCompare(b.currency));
+}
+
+function getStatusStyle(status) {
+  const value = String(status || "Active").toLowerCase();
+
+  if (value === "active") {
+    return "bg-emerald-50 text-emerald-700";
+  }
+
+  if (value === "blocked") {
+    return "bg-rose-50 text-rose-700";
+  }
+
+  if (value === "archived") {
+    return "bg-slate-100 text-slate-600";
+  }
+
+  if (value === "inactive") {
+    return "bg-amber-50 text-amber-700";
+  }
+
+  return "bg-slate-100 text-slate-600";
+}
+
+function formatDate(value) {
+  if (!value) return "Not set";
+
+  const text = String(value);
+  const dateOnly = text.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+
+  const parsed = dateOnly
+    ? new Date(
+        Number(dateOnly[1]),
+        Number(dateOnly[2]) - 1,
+        Number(dateOnly[3])
+      )
+    : new Date(text);
+
+  if (Number.isNaN(parsed.getTime())) return text;
+
+  return parsed.toLocaleDateString("en-IN", {
+    day: "2-digit",
+    month: "short",
+    year: "numeric",
+  });
+}
+
+function SummaryCard({ title, value, icon, tone = "blue", description }) {
+  const tones = {
+    blue: "bg-violet-50 text-violet-700",
+    rose: "bg-rose-50 text-rose-600",
+    emerald: "bg-emerald-50 text-emerald-700",
+  };
+
+  return (
+    <article className="rounded-2xl border border-slate-200 bg-white p-5">
+      <div className="flex items-center justify-between gap-3">
+        <p className="text-sm font-medium text-slate-500">{title}</p>
+        <div className={`rounded-xl p-2.5 ${tones[tone]}`}>
+          {icon}
+        </div>
+      </div>
+
+      <p className="mt-4 break-words text-2xl font-bold tracking-tight text-slate-900">
+        {value}
+      </p>
+
+      {description && (
+        <p className="mt-1 text-xs text-slate-500">{description}</p>
+      )}
+    </article>
+  );
+}
 
 export default function CreditCards() {
-  const [cards, setCards] = useState(readCards);
+  const {
+    creditCards = [],
+    fetchCreditCards,
+    deleteCreditCard,
+    loading = false,
+    error = "",
+    clearError,
+  } = useCreditCard({ autoFetch: true });
+
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("All");
-  const [error, setError] = useState("");
+  const [actionError, setActionError] = useState("");
+  const [successMessage, setSuccessMessage] = useState("");
+  const [deletingId, setDeletingId] = useState("");
+  const [refreshing, setRefreshing] = useState(false);
+
+  const cards = creditCards;
 
   const filteredCards = useMemo(() => {
     const query = search.trim().toLowerCase();
 
     return cards.filter((card) => {
-      const matchesSearch = [
+      const searchableValues = [
         card.cardName,
         card.bankName,
         card.lastFourDigits,
+        card.cardNumber ? String(card.cardNumber).slice(-4) : "",
         card.cardType,
-      ].some((value) =>
-        String(value || "").toLowerCase().includes(query)
-      );
+        card.cardBrand,
+      ];
+
+      const matchesSearch =
+        !query ||
+        searchableValues.some((value) =>
+          String(value || "").toLowerCase().includes(query)
+        );
 
       const matchesStatus =
-        statusFilter === "All" || card.status === statusFilter;
+        statusFilter === "All" ||
+        String(card.status || "Active").toLowerCase() ===
+          statusFilter.toLowerCase();
 
       return matchesSearch && matchesStatus;
     });
   }, [cards, search, statusFilter]);
 
   const totals = useMemo(() => {
-    return cards.reduce(
-      (result, card) => {
-        result.limit += Number(card.creditLimit) || 0;
-        result.outstanding += Number(card.outstandingAmount) || 0;
+    const result = {
+      limit: {},
+      outstanding: {},
+      available: {},
+    };
 
-        const available =
-          card.availableLimit != null
-            ? Number(card.availableLimit)
-            : Math.max(
-                (Number(card.creditLimit) || 0) -
-                  (Number(card.outstandingAmount) || 0),
-                0
-              );
+    cards.forEach((card) => {
+      const currency = card.currency || "INR";
+      const balances = getCardBalances(card);
 
-        result.available += Number.isFinite(available) ? available : 0;
+      result.limit[currency] =
+        (result.limit[currency] || 0) + balances.limit;
 
-        return result;
-      },
-      { limit: 0, outstanding: 0, available: 0 }
-    );
+      result.outstanding[currency] =
+        (result.outstanding[currency] || 0) + balances.outstanding;
+
+      result.available[currency] =
+        (result.available[currency] || 0) + balances.available;
+    });
+
+    return result;
   }, [cards]);
 
-  const utilization =
-    totals.limit > 0
-      ? Math.min((totals.outstanding / totals.limit) * 100, 100)
-      : 0;
+  const utilizationGroups = useMemo(
+    () => getUtilizationGroups(cards),
+    [cards]
+  );
 
-  const deleteCard = (id) => {
+  const hasActiveFilters =
+    Boolean(search) || statusFilter !== "All";
+
+  const resetFilters = () => {
+    setSearch("");
+    setStatusFilter("All");
+  };
+
+  const handleRefresh = async () => {
+    setRefreshing(true);
+    setActionError("");
+    setSuccessMessage("");
+
+    try {
+      await fetchCreditCards?.();
+    } catch (refreshError) {
+      setActionError(
+        refreshError?.message || "Unable to refresh credit cards."
+      );
+    } finally {
+      setRefreshing(false);
+    }
+  };
+
+  const handleDelete = async (card) => {
+    const cardId = getId(card);
+
+    if (!cardId) {
+      setActionError("This card does not have a valid ID.");
+      return;
+    }
+
     const confirmed = window.confirm(
-      "Are you sure you want to delete this credit card?"
+      `Delete "${card.cardName || "this credit card"}"? This action cannot be undone.`
     );
 
     if (!confirmed) return;
 
-    try {
-      const updatedCards = cards.filter(
-        (card) => String(card.id) !== String(id)
-      );
+    setDeletingId(String(cardId));
+    setActionError("");
+    setSuccessMessage("");
 
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(updatedCards));
-      setCards(updatedCards);
-      setError("");
-    } catch {
-      setError("Unable to delete this card. Please try again.");
+    try {
+      await deleteCreditCard(cardId);
+      setSuccessMessage("Credit card deleted successfully.");
+    } catch (deleteError) {
+      setActionError(
+        deleteError?.message || "Unable to delete this credit card."
+      );
+    } finally {
+      setDeletingId("");
     }
+  };
+
+  const dismissMessages = () => {
+    setActionError("");
+    setSuccessMessage("");
+    clearError?.();
   };
 
   return (
     <main className="min-h-screen space-y-6 bg-slate-50 p-4 text-slate-900 sm:p-6 lg:p-8">
-      {/* Header */}
-      <header className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
-        <div>
-          <p className="text-sm font-semibold text-[#2563EB]">
-            Banking / Credit Cards
-          </p>
-
-          <h1 className="mt-1 text-2xl font-extrabold tracking-tight sm:text-3xl">
-            Credit Cards
-          </h1>
-
-          <p className="mt-2 text-sm text-slate-500">
-            Manage your cards, credit limits and outstanding balances.
-          </p>
-        </div>
-
-        <Link
-          to="/credit-cards/add"
-          className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#0D21A1] px-5 py-3 text-sm font-semibold text-white shadow-sm transition hover:bg-[#03045E]"
-        >
-          <Plus size={18} />
-          Add Credit Card
-        </Link>
-      </header>
-
-      {error && (
-        <div
-          role="alert"
-          className="flex items-center gap-3 rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-700"
-        >
-          <AlertCircle size={19} />
-          {error}
-        </div>
-      )}
-
-      {/* Summary Cards */}
-      <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <SummaryCard
-          title="Total Credit Limit"
-          value={formatCurrency(totals.limit)}
-          icon={<CreditCard size={20} />}
-          color="blue"
-        />
-
-        <SummaryCard
-          title="Outstanding Balance"
-          value={formatCurrency(totals.outstanding)}
-          icon={<Wallet size={20} />}
-          color="rose"
-        />
-
-        <SummaryCard
-          title="Available Credit"
-          value={formatCurrency(totals.available)}
-          icon={<TrendingUp size={20} />}
-          color="emerald"
-        />
-
-        <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-          <div className="flex items-center justify-between">
-            <p className="text-sm text-slate-500">
-              Credit Utilization
+      <div className="mx-auto max-w-7xl space-y-6">
+        <header className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
+          <div>
+            <p className="text-xs font-bold uppercase tracking-[0.16em] text-violet-600">
+              Banking / Credit Cards
             </p>
-            <ArrowUpRight size={19} className="text-slate-400" />
+
+            <h1 className="mt-2 text-2xl font-bold tracking-tight sm:text-3xl">
+              Credit Cards
+            </h1>
+
+            <p className="mt-2 text-sm text-slate-500">
+              Manage your cards, credit limits and outstanding balances.
+            </p>
           </div>
 
-          <p className="mt-3 text-2xl font-bold">
-            {utilization.toFixed(1)}%
-          </p>
+          <div className="flex flex-wrap gap-2">
+            <button
+              type="button"
+              onClick={handleRefresh}
+              disabled={loading || refreshing}
+              className="inline-flex items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm font-semibold text-slate-700 transition hover:bg-slate-50 disabled:opacity-50"
+            >
+              <RefreshCw
+                size={16}
+                className={refreshing ? "animate-spin" : ""}
+              />
+              Refresh
+            </button>
 
-          <div className="mt-4 h-2 overflow-hidden rounded-full bg-slate-100">
-            <div
-              className={`h-full rounded-full transition-all ${
-                utilization >= 70
-                  ? "bg-rose-500"
-                  : utilization >= 30
-                    ? "bg-amber-500"
-                    : "bg-emerald-500"
-              }`}
-              style={{ width: `${utilization}%` }}
-            />
+            <Link
+              to="/credit-cards/add"
+              className="inline-flex items-center justify-center gap-2 rounded-xl bg-violet-600 px-5 py-3 text-sm font-semibold text-white transition hover:bg-violet-700"
+            >
+              <Plus size={18} />
+              Add Credit Card
+            </Link>
           </div>
+        </header>
 
-          <p className="mt-2 text-xs text-slate-500">
-            Across all saved cards
-          </p>
-        </div>
-      </section>
+        {(error || actionError) && (
+          <div
+            role="alert"
+            className="flex items-start gap-3 rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-700"
+          >
+            <AlertCircle size={19} className="mt-0.5 shrink-0" />
+            <p className="flex-1">{actionError || error}</p>
+            <button
+              type="button"
+              onClick={dismissMessages}
+              aria-label="Dismiss error"
+              className="rounded-md p-1 hover:bg-rose-100"
+            >
+              <X size={16} />
+            </button>
+          </div>
+        )}
 
-      {/* Credit utilization information */}
-      <div className="flex items-start gap-3 rounded-xl border border-blue-100 bg-blue-50/60 p-4">
-        <ShieldCheck size={19} className="mt-0.5 shrink-0 text-blue-700" />
-        <div>
-          <p className="text-sm font-semibold text-slate-800">
-            Credit utilization overview
-          </p>
-          <p className="mt-1 text-xs leading-5 text-slate-600">
-            Keep an eye on your outstanding balance compared with your
-            total credit limit. Lower utilization generally gives you
-            more available credit.
-          </p>
-        </div>
-      </div>
+        {successMessage && (
+          <div
+            role="status"
+            className="flex items-start gap-3 rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-700"
+          >
+            <CheckCircle2 size={19} className="mt-0.5 shrink-0" />
+            <p className="flex-1">{successMessage}</p>
+            <button
+              type="button"
+              onClick={dismissMessages}
+              aria-label="Dismiss success message"
+              className="rounded-md p-1 hover:bg-emerald-100"
+            >
+              <X size={16} />
+            </button>
+          </div>
+        )}
 
-      {/* Filters */}
-      <section className="flex flex-col gap-3 rounded-2xl border border-slate-200 bg-white p-4 sm:flex-row">
-        <div className="relative flex-1">
-          <Search
-            size={18}
-            className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400"
+        <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+          <SummaryCard
+            title="Total Credit Limit"
+            value={formatCurrencyTotals(totals.limit)}
+            icon={<CreditCard size={20} />}
+            tone="blue"
+            description="Across saved cards, grouped by currency"
           />
 
-          <input
-            type="search"
-            value={search}
-            onChange={(event) => setSearch(event.target.value)}
-            placeholder="Search card, bank or last 4 digits..."
-            className="w-full rounded-xl border border-slate-200 py-3 pl-10 pr-4 text-sm outline-none transition focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
+          <SummaryCard
+            title="Outstanding Balance"
+            value={formatCurrencyTotals(totals.outstanding)}
+            icon={<Wallet size={20} />}
+            tone="rose"
+            description="Current recorded outstanding"
           />
-        </div>
 
-        <select
-          value={statusFilter}
-          onChange={(event) => setStatusFilter(event.target.value)}
-          className="rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm outline-none focus:border-blue-500"
-        >
-          <option value="All">All statuses</option>
-          <option value="Active">Active</option>
-          <option value="Inactive">Inactive</option>
-          <option value="Blocked">Blocked</option>
-        </select>
-      </section>
+          <SummaryCard
+            title="Available Credit"
+            value={formatCurrencyTotals(totals.available)}
+            icon={<TrendingUp size={20} />}
+            tone="emerald"
+            description="Calculated from limit and outstanding"
+          />
 
-      {/* Card List */}
-      {filteredCards.length === 0 ? (
-        <EmptyState
-          hasCards={cards.length > 0}
-          search={search}
-          onClear={() => {
-            setSearch("");
-            setStatusFilter("All");
-          }}
-        />
-      ) : (
-        <section className="grid gap-5 md:grid-cols-2 xl:grid-cols-3">
-          {filteredCards.map((card) => (
-            <CreditCardItem
-              key={card.id}
-              card={card}
-              onDelete={deleteCard}
-            />
-          ))}
+          <article className="rounded-2xl border border-slate-200 bg-white p-5">
+            <div className="flex items-center justify-between gap-3">
+              <p className="text-sm font-medium text-slate-500">
+                Credit Utilization
+              </p>
+              <ArrowUpRight size={19} className="text-slate-400" />
+            </div>
+
+            {utilizationGroups.length === 0 ? (
+              <p className="mt-4 text-2xl font-bold text-slate-900">0%</p>
+            ) : (
+              <div className="mt-4 space-y-3">
+                {utilizationGroups.map((group) => (
+                  <div key={group.currency}>
+                    <div className="flex items-center justify-between gap-2 text-sm">
+                      <span className="font-semibold text-slate-700">
+                        {group.currency}
+                      </span>
+                      <span className="font-bold text-slate-900">
+                        {group.percentage.toFixed(1)}%
+                      </span>
+                    </div>
+
+                    <div className="mt-2 h-2 overflow-hidden rounded-full bg-slate-100">
+                      <div
+                        className={`h-full rounded-full transition-all ${
+                          group.percentage >= 70
+                            ? "bg-rose-500"
+                            : group.percentage >= 30
+                              ? "bg-amber-500"
+                              : "bg-emerald-500"
+                        }`}
+                        style={{ width: `${group.percentage}%` }}
+                      />
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            <p className="mt-3 text-xs text-slate-500">
+              Calculated separately for each currency.
+            </p>
+          </article>
         </section>
-      )}
+
+        <div className="flex items-start gap-3 rounded-xl border border-slate-200 bg-white p-4">
+          <ShieldCheck size={19} className="mt-0.5 shrink-0 text-violet-700" />
+          <div>
+            <p className="text-sm font-semibold text-slate-800">
+              Credit utilization overview
+            </p>
+            <p className="mt-1 text-xs leading-5 text-slate-500">
+              Monitor outstanding balances against credit limits. Lower
+              utilization leaves more available credit. Figures reflect
+              the information currently saved in Finora.
+            </p>
+          </div>
+        </div>
+
+        <section className="flex flex-col gap-3 rounded-2xl border border-slate-200 bg-white p-4 sm:flex-row">
+          <div className="relative flex-1">
+            <Search
+              size={18}
+              className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400"
+            />
+
+            <input
+              type="search"
+              value={search}
+              onChange={(event) => setSearch(event.target.value)}
+              placeholder="Search card, bank or last 4 digits..."
+              aria-label="Search credit cards"
+              className="w-full rounded-xl border border-slate-200 py-3 pl-10 pr-4 text-sm outline-none transition focus:border-violet-500 focus:ring-2 focus:ring-violet-100"
+            />
+          </div>
+
+          <div className="sm:w-52">
+            <label htmlFor="credit-card-status" className="sr-only">
+              Filter by status
+            </label>
+            <select
+              id="credit-card-status"
+              value={statusFilter}
+              onChange={(event) => setStatusFilter(event.target.value)}
+              className="w-full rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm outline-none transition focus:border-violet-500 focus:ring-2 focus:ring-violet-100"
+            >
+              <option value="All">All statuses</option>
+              <option value="Active">Active</option>
+              <option value="Inactive">Inactive</option>
+              <option value="Blocked">Blocked</option>
+              <option value="Archived">Archived</option>
+            </select>
+          </div>
+
+          {hasActiveFilters && (
+            <button
+              type="button"
+              onClick={resetFilters}
+              className="inline-flex items-center justify-center gap-2 rounded-xl border border-slate-200 px-4 py-3 text-sm font-semibold text-slate-600 transition hover:bg-slate-50"
+            >
+              <X size={16} />
+              Clear
+            </button>
+          )}
+        </section>
+
+        {loading && cards.length === 0 ? (
+          <div className="rounded-2xl border border-slate-200 bg-white px-5 py-16 text-center">
+            <LoaderCircle
+              size={30}
+              className="mx-auto animate-spin text-violet-600"
+            />
+            <p className="mt-4 text-sm font-semibold text-slate-700">
+              Loading your credit cards...
+            </p>
+            <p className="mt-1 text-xs text-slate-500">
+              Fetching your saved card information.
+            </p>
+          </div>
+        ) : filteredCards.length === 0 ? (
+          <EmptyState
+            hasCards={cards.length > 0}
+            onClear={resetFilters}
+          />
+        ) : (
+          <section className="grid gap-5 md:grid-cols-2 xl:grid-cols-3">
+            {filteredCards.map((card) => (
+              <CreditCardItem
+                key={getId(card)}
+                card={card}
+                onDelete={handleDelete}
+                deleting={deletingId === String(getId(card))}
+              />
+            ))}
+          </section>
+        )}
+
+        <p className="text-xs leading-5 text-slate-500">
+          Credit card records are loaded through Finora's credit card service.
+          Displayed balances depend on the latest data saved in your account;
+          they are not live bank-issued balances.
+        </p>
+      </div>
     </main>
   );
 }
 
-function CreditCardItem({ card, onDelete }) {
-  const limit = Number(card.creditLimit) || 0;
-  const outstanding = Number(card.outstandingAmount) || 0;
-
-  const available =
-    card.availableLimit != null
-      ? Number(card.availableLimit)
-      : Math.max(limit - outstanding, 0);
+function CreditCardItem({ card, onDelete, deleting }) {
+  const cardId = getId(card);
+  const { limit, outstanding, available } = getCardBalances(card);
 
   const utilization =
     limit > 0
@@ -287,54 +576,53 @@ function CreditCardItem({ card, onDelete }) {
       : 0;
 
   const currency = card.currency || "INR";
+  const status = card.status || "Active";
+  const statusClass = getStatusStyle(status);
+  const isArchived = String(status).toLowerCase() === "archived";
+  const isBlocked = String(status).toLowerCase() === "blocked";
 
-  const statusClass =
-    card.status === "Active"
-      ? "bg-emerald-50 text-emerald-700"
-      : card.status === "Blocked"
-        ? "bg-rose-50 text-rose-700"
-        : "bg-slate-100 text-slate-600";
+  const lastFour = card.lastFourDigits
+    ? String(card.lastFourDigits).slice(-4)
+    : card.cardNumber
+      ? String(card.cardNumber).slice(-4)
+      : "••••";
+
+  const statementDate = card.statementDate || card.billingDate;
 
   return (
-    <article className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm transition hover:-translate-y-0.5 hover:shadow-md">
-      {/* Card Design */}
-      <div className="relative overflow-hidden bg-gradient-to-br from-[#03045E] via-[#023E8A] to-[#2563EB] p-5 text-white">
-        <div className="absolute -right-10 -top-10 h-36 w-36 rounded-full border border-white/10" />
-        <div className="absolute -right-2 -top-2 h-24 w-24 rounded-full border border-white/10" />
-
-        <div className="relative flex items-start justify-between gap-3">
-          <div>
-            <p className="text-xs text-blue-100">
+    <article className="overflow-hidden rounded-2xl border border-slate-200 bg-white transition hover:-translate-y-0.5 hover:border-slate-300">
+      <div className="bg-slate-900 p-5 text-white">
+        <div className="flex items-start justify-between gap-3">
+          <div className="min-w-0">
+            <p className="truncate text-xs text-slate-300">
               {card.bankName || "Bank"}
             </p>
-
-            <h2 className="mt-1 text-lg font-semibold">
+            <h2 className="mt-1 truncate text-lg font-semibold">
               {card.cardName || "Credit Card"}
             </h2>
           </div>
 
-          <CreditCard size={27} className="text-blue-100" />
+          <CreditCard size={27} className="shrink-0 text-slate-300" />
         </div>
 
-        <p className="relative mt-7 font-mono tracking-[0.2em]">
-          •••• •••• •••• {card.lastFourDigits || "••••"}
+        <p className="mt-7 font-mono tracking-[0.2em] text-slate-200">
+          •••• •••• •••• {lastFour}
         </p>
 
-        <div className="relative mt-5 flex items-end justify-between gap-3">
+        <div className="mt-5 flex items-end justify-between gap-3">
           <div>
-            <p className="text-xs text-blue-100">Credit limit</p>
+            <p className="text-xs text-slate-300">Credit limit</p>
             <p className="mt-1 font-semibold">
               {formatCurrency(limit, currency)}
             </p>
           </div>
 
-          <span className="rounded-full border border-white/20 bg-white/10 px-3 py-1 text-xs">
-            {card.cardType || "Credit"}
+          <span className="rounded-full border border-white/15 bg-white/10 px-3 py-1 text-xs text-slate-200">
+            {card.cardType || card.cardBrand || "Credit"}
           </span>
         </div>
       </div>
 
-      {/* Card Details */}
       <div className="space-y-4 p-5">
         <div className="grid grid-cols-2 gap-4">
           <div>
@@ -346,17 +634,16 @@ function CreditCardItem({ card, onDelete }) {
 
           <div>
             <p className="text-xs text-slate-500">Available</p>
-            <p className="mt-1 break-words font-semibold text-emerald-600">
+            <p className="mt-1 break-words font-semibold text-emerald-700">
               {formatCurrency(available, currency)}
             </p>
           </div>
         </div>
 
-        {/* Utilization */}
         <div>
           <div className="mb-2 flex justify-between text-xs">
             <span className="text-slate-500">Limit used</span>
-            <span className="font-semibold">
+            <span className="font-semibold text-slate-800">
               {utilization.toFixed(1)}%
             </span>
           </div>
@@ -364,99 +651,94 @@ function CreditCardItem({ card, onDelete }) {
           <div className="h-2 overflow-hidden rounded-full bg-slate-100">
             <div
               className={`h-full rounded-full transition-all ${
-                utilization >= 70 ? "bg-rose-500" : "bg-[#2563EB]"
+                utilization >= 70
+                  ? "bg-rose-500"
+                  : utilization >= 30
+                    ? "bg-amber-500"
+                    : "bg-violet-600"
               }`}
               style={{ width: `${utilization}%` }}
             />
           </div>
         </div>
 
-        {/* Dates */}
         <div className="grid grid-cols-2 gap-3 border-t border-slate-100 pt-4 text-xs">
           <div>
             <p className="text-slate-500">Statement date</p>
             <p className="mt-1 font-medium text-slate-800">
-              {card.statementDate || "Not set"}
+              {formatDate(statementDate)}
             </p>
           </div>
 
           <div>
             <p className="text-slate-500">Payment due</p>
             <p className="mt-1 font-medium text-slate-800">
-              {card.dueDate || "Not set"}
+              {formatDate(card.dueDate)}
             </p>
           </div>
         </div>
 
-        {/* Status and Actions */}
-        <div className="flex items-center justify-between gap-3 border-t border-slate-100 pt-4">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-4">
           <span
             className={`rounded-full px-3 py-1 text-xs font-medium ${statusClass}`}
           >
-            {card.status || "Active"}
+            {status}
           </span>
 
           <div className="flex gap-2">
-            <Link
-              to={`/credit-cards/${card.id}`}
-              title="View card"
-              aria-label="View card"
-              className="rounded-lg border border-slate-200 p-2 text-slate-600 transition hover:bg-slate-50 hover:text-blue-700"
-            >
-              <Eye size={17} />
-            </Link>
+            {cardId && (
+              <>
+                <Link
+                  to={`/credit-cards/${cardId}`}
+                  title="View card"
+                  aria-label="View card"
+                  className="rounded-lg border border-slate-200 p-2 text-slate-600 transition hover:bg-slate-50 hover:text-violet-700"
+                >
+                  <Eye size={17} />
+                </Link>
 
-            <Link
-              to={`/credit-cards/${card.id}/edit`}
-              title="Edit card"
-              aria-label="Edit card"
-              className="rounded-lg border border-slate-200 p-2 text-slate-600 transition hover:bg-slate-50 hover:text-blue-700"
-            >
-              <Pencil size={17} />
-            </Link>
+                <Link
+                  to={`/credit-cards/${cardId}/edit`}
+                  title="Edit card"
+                  aria-label="Edit card"
+                  className="rounded-lg border border-slate-200 p-2 text-slate-600 transition hover:bg-slate-50 hover:text-violet-700"
+                >
+                  <Pencil size={17} />
+                </Link>
+              </>
+            )}
 
             <button
               type="button"
-              onClick={() => onDelete(card.id)}
-              title="Delete card"
-              aria-label="Delete card"
-              className="rounded-lg border border-rose-100 p-2 text-rose-600 transition hover:bg-rose-50"
+              onClick={() => onDelete(card)}
+              disabled={!cardId || deleting || isArchived}
+              title={isArchived ? "Archived card" : "Delete card"}
+              aria-label="Delete credit card"
+              className="rounded-lg border border-slate-200 p-2 text-slate-500 transition hover:border-rose-200 hover:bg-rose-50 hover:text-rose-600 disabled:cursor-not-allowed disabled:opacity-40"
             >
-              <Trash2 size={17} />
+              {deleting ? (
+                <LoaderCircle size={17} className="animate-spin" />
+              ) : (
+                <Trash2 size={17} />
+              )}
             </button>
           </div>
         </div>
+
+        {isBlocked && (
+          <p className="text-xs text-rose-600">
+            This card is blocked. Review its status before recording payments.
+          </p>
+        )}
       </div>
     </article>
   );
 }
 
-function SummaryCard({ title, value, icon, color }) {
-  const colors = {
-    blue: "bg-blue-50 text-blue-700",
-    rose: "bg-rose-50 text-rose-600",
-    emerald: "bg-emerald-50 text-emerald-700",
-  };
-
-  return (
-    <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-      <div className="flex items-center justify-between gap-3">
-        <p className="text-sm text-slate-500">{title}</p>
-
-        <div className={`rounded-xl p-2.5 ${colors[color]}`}>
-          {icon}
-        </div>
-      </div>
-
-      <p className="mt-4 break-words text-2xl font-bold">{value}</p>
-    </div>
-  );
-}
-
-function EmptyState({ hasCards, search, onClear }) {
+function EmptyState({ hasCards, onClear }) {
   return (
     <div className="rounded-2xl border border-dashed border-slate-300 bg-white px-5 py-14 text-center">
-      <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-blue-50 text-blue-700">
+      <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-violet-50 text-violet-700">
         <CreditCard size={27} />
       </div>
 
@@ -483,7 +765,7 @@ function EmptyState({ hasCards, search, onClear }) {
       ) : (
         <Link
           to="/credit-cards/add"
-          className="mt-5 inline-flex items-center gap-2 rounded-xl bg-[#0D21A1] px-5 py-3 text-sm font-semibold text-white transition hover:bg-[#03045E]"
+          className="mt-5 inline-flex items-center gap-2 rounded-xl bg-violet-600 px-5 py-3 text-sm font-semibold text-white transition hover:bg-violet-700"
         >
           <Plus size={17} />
           Add Your First Card

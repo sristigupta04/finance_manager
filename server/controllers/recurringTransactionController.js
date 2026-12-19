@@ -3,8 +3,9 @@
 const mongoose = require("mongoose");
 const RecurringTransaction = require("../models/RecurringTransaction");
 const Transaction = require("../models/Transaction");
+const { createNotification } = require("../utlils/notificationService");
 
-const validFrequencies = ["weekly", "monthly", "yearly"];
+const validFrequencies = ["daily", "weekly", "monthly", "yearly"];
 const validTypes = ["income", "expense"];
 
 function getUserId(req) {
@@ -20,7 +21,9 @@ function getUserId(req) {
 function getNextDueDate(date, frequency) {
   const next = new Date(date);
 
-  if (frequency === "weekly") {
+  if (frequency === "daily") {
+    next.setDate(next.getDate() + 1);
+  } else if (frequency === "weekly") {
     next.setDate(next.getDate() + 7);
   } else if (frequency === "monthly") {
     const originalDay = next.getDate();
@@ -481,6 +484,22 @@ exports.markRecurringPaid = async (req, res, next) => {
         transaction,
       });
     }
+
+    await createNotification({
+      userId,
+      title:
+        record.type === "income"
+          ? "Recurring income recorded"
+          : "Recurring payment recorded",
+      message: `${record.title} (${Number(record.amount).toFixed(2)}) was recorded. The next due date is ${nextDueDate.toLocaleDateString("en-IN", {
+        day: "numeric",
+        month: "short",
+        year: "numeric",
+      })}.`,
+      type: "transaction",
+      link: "/transactions",
+      dedupeKey: `recurring-paid:${occurrenceKey}`,
+    });
 
     return res.status(200).json({
       success: true,

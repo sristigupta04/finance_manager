@@ -13,6 +13,8 @@ import {
   CheckCircle2,
   ArrowLeftRight,
   ShieldCheck,
+  ArrowDownLeft,
+  ArrowUpRight,
 } from "lucide-react";
 
 const getToday = () => {
@@ -35,7 +37,7 @@ const defaultValues = {
 };
 
 const inputClass =
-  "mt-2 w-full rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm text-slate-800 outline-none transition placeholder:text-slate-400 focus:border-blue-500 focus:ring-4 focus:ring-blue-500/10";
+  "mt-2 w-full rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm text-slate-800 outline-none transition placeholder:text-slate-400 focus:border-violet-500 focus:ring-4 focus:ring-violet-500/10 disabled:cursor-not-allowed disabled:bg-slate-50 disabled:opacity-70";
 
 const labelClass = "text-sm font-semibold text-slate-700";
 
@@ -134,6 +136,12 @@ export default function TransferForm({
     )
   );
 
+  const toBalance = toNumber(
+    toAccount?.currentBalance ??
+      toAccount?.openingBalance ??
+      0
+  );
+
   const fromCurrency = fromAccount?.currency || "INR";
   const toCurrency = toAccount?.currency || "INR";
 
@@ -206,11 +214,7 @@ export default function TransferForm({
         "Transfer date cannot be in the future.";
     }
 
-    if (
-      fromAccount &&
-      toAccount &&
-      !sameCurrency
-    ) {
+    if (fromAccount && toAccount && !sameCurrency) {
       nextErrors.currency =
         "Both accounts must use the same currency for this transfer.";
     }
@@ -282,13 +286,16 @@ export default function TransferForm({
     setSubmitError("");
   };
 
+  const canPreview =
+    fromAccount && toAccount && amount > 0 && sameCurrency;
+
   return (
-    <form onSubmit={handleSubmit} noValidate className="space-y-6">
+    <form onSubmit={handleSubmit} noValidate className="space-y-5">
       {/* Account selection */}
-      <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+      <section className="overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-[0_4px_24px_rgba(15,23,42,0.04)]">
         <div className="flex items-center gap-3 border-b border-slate-100 px-5 py-4 sm:px-6">
-          <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-blue-50 text-blue-700">
-            <ArrowLeftRight size={21} />
+          <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-violet-50 text-violet-700">
+            <ArrowLeftRight size={20} />
           </div>
 
           <div>
@@ -301,11 +308,11 @@ export default function TransferForm({
           </div>
         </div>
 
-        <div className="grid grid-cols-1 gap-5 p-5 sm:p-6 md:grid-cols-[1fr_auto_1fr] md:items-start">
+        <div className="grid grid-cols-1 gap-4 p-5 sm:p-6 md:grid-cols-[1fr_auto_1fr] md:items-start">
           {/* Source account */}
           <div>
             <label htmlFor="fromAccountId" className={labelClass}>
-              From Account <span className="text-red-500">*</span>
+              From Account <span className="text-rose-500">*</span>
             </label>
 
             <div className="relative">
@@ -360,13 +367,20 @@ export default function TransferForm({
             )}
 
             {fromAccount && (
-              <div className="mt-3 rounded-xl border border-blue-100 bg-blue-50/60 p-4">
-                <p className="text-xs font-medium text-slate-500">
-                  Available balance
+              <div className="mt-3 rounded-xl border border-violet-100 bg-violet-50/60 p-4">
+                <div className="flex items-center justify-between gap-2">
+                  <p className="text-xs font-medium text-slate-500">
+                    Available balance
+                  </p>
+                  <Wallet size={15} className="text-violet-600" />
+                </div>
+
+                <p className="mt-2 text-xl font-bold tracking-tight text-slate-900">
+                  {formatCurrency(fromBalance, fromCurrency)}
                 </p>
 
-                <p className="mt-1 text-lg font-bold text-slate-900">
-                  {formatCurrency(fromBalance, fromCurrency)}
+                <p className="mt-1 text-xs text-slate-500">
+                  {getAccountName(fromAccount)}
                 </p>
               </div>
             )}
@@ -383,7 +397,7 @@ export default function TransferForm({
               }
               aria-label="Swap transfer accounts"
               title="Swap accounts"
-              className="flex h-11 w-11 items-center justify-center rounded-xl border border-slate-200 bg-white text-blue-700 transition hover:border-blue-200 hover:bg-blue-50 disabled:cursor-not-allowed disabled:opacity-40"
+              className="flex h-11 w-11 items-center justify-center rounded-xl border border-slate-200 bg-white text-violet-700 shadow-sm transition hover:border-violet-200 hover:bg-violet-50 hover:shadow-md disabled:cursor-not-allowed disabled:opacity-40"
             >
               <ArrowDownUp size={19} />
             </button>
@@ -392,7 +406,7 @@ export default function TransferForm({
           {/* Destination account */}
           <div>
             <label htmlFor="toAccountId" className={labelClass}>
-              To Account <span className="text-red-500">*</span>
+              To Account <span className="text-rose-500">*</span>
             </label>
 
             <div className="relative">
@@ -448,12 +462,19 @@ export default function TransferForm({
 
             {toAccount && (
               <div className="mt-3 rounded-xl border border-emerald-100 bg-emerald-50/60 p-4">
-                <p className="text-xs font-medium text-slate-500">
-                  Destination account
+                <div className="flex items-center justify-between gap-2">
+                  <p className="text-xs font-medium text-slate-500">
+                    Destination account
+                  </p>
+                  <CheckCircle2 size={15} className="text-emerald-600" />
+                </div>
+
+                <p className="mt-2 truncate text-base font-bold text-slate-900">
+                  {getAccountName(toAccount)}
                 </p>
 
-                <p className="mt-1 truncate text-sm font-bold text-slate-900">
-                  {getAccountName(toAccount)}
+                <p className="mt-1 text-xs text-slate-500">
+                  {formatCurrency(toBalance, toCurrency)} current balance
                 </p>
               </div>
             )}
@@ -469,10 +490,10 @@ export default function TransferForm({
       </section>
 
       {/* Transfer details */}
-      <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+      <section className="overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-[0_4px_24px_rgba(15,23,42,0.04)]">
         <div className="flex items-center gap-3 border-b border-slate-100 px-5 py-4 sm:px-6">
           <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-emerald-50 text-emerald-700">
-            <IndianRupee size={21} />
+            <IndianRupee size={20} />
           </div>
 
           <div>
@@ -488,7 +509,7 @@ export default function TransferForm({
         <div className="grid grid-cols-1 gap-5 p-5 sm:grid-cols-2 sm:p-6">
           <div>
             <label htmlFor="transferAmount" className={labelClass}>
-              Transfer Amount <span className="text-red-500">*</span>
+              Transfer Amount <span className="text-rose-500">*</span>
             </label>
 
             <div className="relative">
@@ -509,18 +530,23 @@ export default function TransferForm({
                 placeholder="Enter amount"
                 className={`${inputClass} pl-10`}
                 aria-invalid={Boolean(errors.amount)}
+                aria-describedby={
+                  errors.amount ? "transferAmountError" : undefined
+                }
                 disabled={loading}
               />
             </div>
 
             {errors.amount && (
-              <ErrorMessage message={errors.amount} />
+              <div id="transferAmountError">
+                <ErrorMessage message={errors.amount} />
+              </div>
             )}
           </div>
 
           <div>
             <label htmlFor="transferDate" className={labelClass}>
-              Transfer Date <span className="text-red-500">*</span>
+              Transfer Date <span className="text-rose-500">*</span>
             </label>
 
             <div className="relative">
@@ -601,74 +627,95 @@ export default function TransferForm({
       </section>
 
       {/* Transfer summary */}
-      {fromAccount && toAccount && amount > 0 && sameCurrency && (
-        <section className="rounded-2xl border border-blue-100 bg-blue-50/60 p-5 sm:p-6">
-          <div className="mb-4 flex items-center gap-2">
-            <CheckCircle2 size={19} className="text-blue-700" />
-            <h3 className="font-bold text-slate-900">
-              Transfer Summary
-            </h3>
+      {canPreview && (
+        <section className="overflow-hidden rounded-2xl border border-violet-100 bg-gradient-to-br from-violet-50/80 to-white p-5 sm:p-6">
+          <div className="mb-5 flex items-center gap-3">
+            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-violet-100 text-violet-700">
+              <ArrowLeftRight size={20} />
+            </div>
+
+            <div>
+              <h3 className="font-bold text-slate-900">
+                Transfer Summary
+              </h3>
+              <p className="text-xs text-slate-500">
+                Review the movement of funds before submitting.
+              </p>
+            </div>
           </div>
 
           <div className="flex flex-col items-stretch gap-3 sm:flex-row sm:items-center">
-            <div className="flex-1 rounded-xl border border-slate-200 bg-white p-4">
-              <p className="text-xs text-slate-500">From</p>
+            <div className="flex-1 rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
+              <div className="flex items-center gap-2 text-xs font-semibold text-slate-500">
+                <ArrowUpRight size={15} className="text-rose-600" />
+                From
+              </div>
 
-              <p className="mt-1 truncate text-sm font-semibold text-slate-800">
+              <p className="mt-2 truncate text-sm font-bold text-slate-800">
                 {getAccountName(fromAccount)}
               </p>
 
-              <p className="mt-2 text-lg font-bold text-rose-600">
+              <p className="mt-3 text-xl font-bold text-rose-600">
                 −{formatCurrency(amount, fromCurrency)}
               </p>
 
-              <p className="mt-1 text-xs text-slate-500">
-                Balance after transfer:{" "}
-                {formatCurrency(
-                  Math.max(0, fromBalance - amount),
-                  fromCurrency
-                )}
-              </p>
+              <div className="mt-3 border-t border-slate-100 pt-3">
+                <p className="text-xs text-slate-400">
+                  Estimated remaining balance
+                </p>
+                <p className="mt-1 text-sm font-bold text-slate-700">
+                  {formatCurrency(
+                    Math.max(0, fromBalance - amount),
+                    fromCurrency
+                  )}
+                </p>
+              </div>
             </div>
 
-            <ArrowRight
-              size={22}
-              className="mx-auto shrink-0 text-blue-700 sm:mx-0"
-            />
+            <div className="flex items-center justify-center">
+              <div className="flex h-10 w-10 items-center justify-center rounded-full border border-violet-100 bg-white text-violet-700 shadow-sm">
+                <ArrowRight size={19} />
+              </div>
+            </div>
 
-            <div className="flex-1 rounded-xl border border-slate-200 bg-white p-4">
-              <p className="text-xs text-slate-500">To</p>
+            <div className="flex-1 rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
+              <div className="flex items-center gap-2 text-xs font-semibold text-slate-500">
+                <ArrowDownLeft size={15} className="text-emerald-600" />
+                To
+              </div>
 
-              <p className="mt-1 truncate text-sm font-semibold text-slate-800">
+              <p className="mt-2 truncate text-sm font-bold text-slate-800">
                 {getAccountName(toAccount)}
               </p>
 
-              <p className="mt-2 text-lg font-bold text-emerald-700">
+              <p className="mt-3 text-xl font-bold text-emerald-700">
                 +{formatCurrency(amount, toCurrency)}
               </p>
 
-              <p className="mt-1 text-xs text-slate-500">
-                Balance after transfer:{" "}
-                {formatCurrency(
-                  toNumber(
-                    toAccount.currentBalance ??
-                      toAccount.openingBalance
-                  ) + amount,
-                  toCurrency
-                )}
-              </p>
+              <div className="mt-3 border-t border-slate-100 pt-3">
+                <p className="text-xs text-slate-400">
+                  Estimated new balance
+                </p>
+                <p className="mt-1 text-sm font-bold text-slate-700">
+                  {formatCurrency(
+                    toBalance + amount,
+                    toCurrency
+                  )}
+                </p>
+              </div>
             </div>
           </div>
 
-          <p className="mt-3 text-xs leading-5 text-slate-500">
-            This is a transfer preview. Account balances will change only
-            when your submit handler saves the transfer successfully.
-          </p>
+          <div className="mt-4 flex items-start gap-2 rounded-xl bg-white/80 p-3 text-xs leading-5 text-slate-500">
+            <ShieldCheck size={15} className="mt-0.5 shrink-0 text-violet-600" />
+            This is a preview. Account balances change only after your
+            submit handler successfully saves the transfer.
+          </div>
         </section>
       )}
 
       {/* Notes */}
-      <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
+      <section className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-[0_4px_24px_rgba(15,23,42,0.04)] sm:p-6">
         <div className="mb-4 flex items-center gap-3">
           <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-violet-50 text-violet-700">
             <FileText size={20} />
@@ -735,12 +782,12 @@ export default function TransferForm({
       )}
 
       {/* Actions */}
-      <div className="flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
+      <div className="flex flex-col-reverse gap-3 border-t border-slate-200 pt-5 sm:flex-row sm:justify-end">
         <button
           type="button"
           onClick={resetForm}
           disabled={loading}
-          className="inline-flex items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-5 py-3 text-sm font-semibold text-slate-700 transition hover:bg-slate-50 disabled:opacity-60"
+          className="inline-flex items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-5 py-3 text-sm font-semibold text-slate-600 transition hover:border-slate-300 hover:bg-slate-50 hover:text-slate-900 disabled:opacity-60"
         >
           <RotateCcw size={16} />
           Reset
@@ -749,7 +796,7 @@ export default function TransferForm({
         <button
           type="submit"
           disabled={loading || safeAccounts.length < 2}
-          className="inline-flex items-center justify-center gap-2 rounded-xl bg-blue-700 px-6 py-3 text-sm font-semibold text-white shadow-sm transition hover:bg-blue-800 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-60"
+          className="inline-flex items-center justify-center gap-2 rounded-xl bg-violet-700 px-6 py-3 text-sm font-bold text-white shadow-sm shadow-violet-200 transition hover:bg-violet-800 focus:outline-none focus:ring-4 focus:ring-violet-500/20 disabled:cursor-not-allowed disabled:opacity-60"
         >
           {loading ? (
             <>
@@ -770,7 +817,7 @@ export default function TransferForm({
 
 function ErrorMessage({ message }) {
   return (
-    <p className="mt-1.5 flex items-start gap-1.5 text-xs text-red-600">
+    <p className="mt-1.5 flex items-start gap-1.5 text-xs text-rose-600">
       <AlertCircle size={14} className="mt-0.5 shrink-0" />
       {message}
     </p>

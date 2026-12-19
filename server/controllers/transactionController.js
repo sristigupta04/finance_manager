@@ -1,5 +1,31 @@
 const Transaction = require("../models/Transaction");
+const BankAccount = require("../models/BankAccount");
 const mongoose = require("mongoose");
+
+const ACCOUNT_POPULATE_FIELDS = "accountName bankName lastFour accountType";
+
+// An optional account link must point to one of the signed-in user's accounts.
+const resolveAccountLink = async (account, userId) => {
+  if (account === undefined || account === null || account === "") {
+    return { value: null };
+  }
+
+  if (!mongoose.isValidObjectId(account)) {
+    return { error: "Selected account is invalid." };
+  }
+
+  const owned = await BankAccount.exists({ _id: account, user: userId });
+  if (!owned) {
+    return { error: "Selected account was not found." };
+  }
+
+  return { value: account };
+};
+const {
+  notifyTransactionCreated,
+  checkBudgetAlertsForMonth,
+  getIstParts,
+} = require("../utlils/notificationService");
 
 const getUserId = (req, res) => {
   const userId = req.user?.id || req.user?._id;
@@ -22,7 +48,9 @@ const getTransactions = async (req, res, next) => {
 
     const transactions = await Transaction.find({
       user: userId,
-    }).sort({ date: -1 });
+    })
+      .sort({ date: -1 })
+      .populate("account", ACCOUNT_POPULATE_FIELDS);
 
     return res.status(200).json({
       success: true,
@@ -49,7 +77,7 @@ const getTransactionsById = async (req, res, next) => {
     const transaction = await Transaction.findOne({
       _id: req.params.id,
       user: userId,
-    });
+    }).populate("account", ACCOUNT_POPULATE_FIELDS);
 
     if (!transaction) {
       return res.status(404).json({
@@ -72,7 +100,7 @@ const addTransaction = async (req, res, next) => {
     const userId = getUserId(req, res);
     if (!userId) return;
 
-    const { title, amount, type, category, date, note } = req.body;
+    const { title, amount, type, category, date, note, account } = req.body;
 
     if (
       typeof title !== "string" ||
@@ -108,6 +136,11 @@ const addTransaction = async (req, res, next) => {
       });
     }
 
+    const accountLink = await resolveAccountLink(account, userId);
+    if (accountLink.error) {
+      return res.status(400).json({ success: false, message: accountLink.error });
+    }
+
     const transaction = await Transaction.create({
       title: title.trim(),
       amount: numericAmount,
@@ -115,8 +148,20 @@ const addTransaction = async (req, res, next) => {
       category: category.trim(),
       date: transactionDate,
       note: typeof note === "string" ? note.trim() : "",
+      account: accountLink.value || undefined,
       user: userId,
     });
+
+    await transaction.populate("account", ACCOUNT_POPULATE_FIELDS);
+
+    // Notification side effects must not block the saved transaction.
+    try {
+      await notifyTransactionCreated(userId, transaction);
+      const { year, month } = getIstParts(transaction.date);
+      await checkBudgetAlertsForMonth(userId, year, month);
+    } catch (notificationError) {
+      console.error("Transaction notification failed:", notificationError.message);
+    }
 
     return res.status(201).json({
       success: true,
@@ -147,6 +192,7 @@ const updateTransaction = async (req, res, next) => {
       "category",
       "date",
       "note",
+      "account",
     ];
 
     const updates = {};
@@ -234,6 +280,14 @@ const updateTransaction = async (req, res, next) => {
       updates.note = updates.note.trim();
     }
 
+    if (updates.account !== undefined) {
+      const accountLink = await resolveAccountLink(updates.account, userId);
+      if (accountLink.error) {
+        return res.status(400).json({ success: false, message: accountLink.error });
+      }
+      updates.account = accountLink.value;
+    }
+
     const transaction = await Transaction.findOneAndUpdate(
       {
         _id: req.params.id,
@@ -241,13 +295,20 @@ const updateTransaction = async (req, res, next) => {
       },
       { $set: updates },
       { new: true, runValidators: true }
-    );
+    ).populate("account", ACCOUNT_POPULATE_FIELDS);
 
     if (!transaction) {
       return res.status(404).json({
         success: false,
         message: "Transaction not found.",
       });
+    }
+
+    try {
+      const { year, month } = getIstParts(transaction.date);
+      await checkBudgetAlertsForMonth(userId, year, month);
+    } catch (notificationError) {
+      console.error("Budget alert refresh failed:", notificationError.message);
     }
 
     return res.status(200).json({
@@ -282,6 +343,13 @@ const deleteTransactionById = async (req, res, next) => {
         success: false,
         message: "Transaction not found.",
       });
+    }
+
+    try {
+      const { year, month } = getIstParts(transaction.date);
+      await checkBudgetAlertsForMonth(userId, year, month);
+    } catch (notificationError) {
+      console.error("Budget alert refresh failed:", notificationError.message);
     }
 
     return res.status(200).json({

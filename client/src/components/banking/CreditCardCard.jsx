@@ -7,6 +7,9 @@ import {
   ArrowUpRight,
   Wifi,
   ShieldCheck,
+  CalendarDays,
+  Landmark,
+  CircleAlert,
 } from "lucide-react";
 
 const formatCurrency = (amount, currency = "INR") => {
@@ -28,13 +31,12 @@ const formatCurrency = (amount, currency = "INR") => {
 const formatDate = (date) => {
   if (!date) return "—";
 
-  // Supports billing dates stored as day numbers.
   if (/^\d{1,2}$/.test(String(date))) {
     return `Day ${date}`;
   }
 
-  if (typeof date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(date)) {
-    const [year, month, day] = date.split("-").map(Number);
+  if (typeof date === "string" && /^\d{4}-\d{2}-\d{2}(?:T00:00:00(?:\.000)?Z?)?$/.test(date)) {
+    const [year, month, day] = date.slice(0, 10).split("-").map(Number);
     const parsed = new Date(year, month - 1, day);
 
     return parsed.toLocaleDateString("en-IN", {
@@ -98,18 +100,18 @@ const getStatusStyles = (status) => {
   const normalizedStatus = String(status || "Active").toLowerCase();
 
   if (normalizedStatus === "active") {
-    return "bg-emerald-50 text-emerald-700";
+    return "bg-emerald-50 text-emerald-700 ring-emerald-100";
   }
 
   if (normalizedStatus === "blocked") {
-    return "bg-rose-50 text-rose-700";
+    return "bg-rose-50 text-rose-700 ring-rose-100";
   }
 
   if (normalizedStatus === "pending") {
-    return "bg-amber-50 text-amber-700";
+    return "bg-amber-50 text-amber-700 ring-amber-100";
   }
 
-  return "bg-slate-100 text-slate-600";
+  return "bg-slate-100 text-slate-600 ring-slate-200";
 };
 
 export default function CreditCardCard({ card }) {
@@ -156,8 +158,6 @@ export default function CreditCardCard({ card }) {
 
   const brand = getBrandStyles(cardBrand);
   const normalizedStatus = String(status).toLowerCase();
-  const isActive = normalizedStatus === "active";
-
   const statusClass = getStatusStyles(status);
 
   const progressClass =
@@ -167,53 +167,73 @@ export default function CreditCardCard({ card }) {
         ? "bg-amber-400"
         : "bg-emerald-400";
 
-  return (
-    <article className="group overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm transition-all duration-300 hover:-translate-y-1 hover:border-blue-200 hover:shadow-lg">
-      <div className="p-4 sm:p-5">
-        {/* Card Preview */}
-        <div className="relative min-h-[205px] overflow-hidden rounded-2xl bg-gradient-to-br from-[#03045E] via-[#0D21A1] to-[#2563EB] p-5 text-white shadow-lg shadow-blue-900/20">
-          <div className="pointer-events-none absolute -right-14 -top-16 h-48 w-48 rounded-full border border-white/10" />
-          <div className="pointer-events-none absolute -right-5 -top-7 h-36 w-36 rounded-full border border-white/10" />
-          <div className="pointer-events-none absolute -bottom-16 left-16 h-36 w-36 rounded-full bg-white/5" />
+  const usageLabel =
+    usagePercentage >= 80
+      ? "High utilization"
+      : usagePercentage >= 50
+        ? "Moderate utilization"
+        : "Healthy utilization";
 
+  return (
+    <article className="group overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-[0_4px_24px_rgba(15,23,42,0.04)] transition-all duration-300 hover:-translate-y-1 hover:border-violet-200 hover:shadow-[0_16px_35px_rgba(15,23,42,0.09)]">
+
+      <div className="p-4 sm:p-5">
+
+        {/* Credit Card Preview */}
+        <div className="relative min-h-[210px] overflow-hidden rounded-2xl bg-gradient-to-br from-[#101B3C] via-[#252F75] to-[#5145B5] p-5 text-white shadow-lg shadow-indigo-950/20 sm:p-6">
+
+          {/* Decorative Elements */}
+          <div className="pointer-events-none absolute -right-16 -top-16 h-56 w-56 rounded-full border border-white/10" />
+          <div className="pointer-events-none absolute -right-7 -top-8 h-40 w-40 rounded-full border border-white/10" />
+          <div className="pointer-events-none absolute -bottom-24 left-12 h-48 w-48 rounded-full bg-violet-400/10 blur-2xl" />
+          <div className="pointer-events-none absolute bottom-0 right-0 h-32 w-32 bg-white/5 blur-3xl" />
+
+          {/* Card Header */}
           <div className="relative flex items-start justify-between gap-3">
-            <div className="flex min-w-0 items-center gap-2.5">
-              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-white/20 bg-white/10">
+            <div className="flex min-w-0 items-center gap-3">
+              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-white/15 bg-white/10 backdrop-blur-sm">
                 <CreditCard size={21} />
               </div>
 
               <div className="min-w-0">
-                <p className="truncate text-sm font-bold">{cardName}</p>
-                <p className="mt-0.5 truncate text-xs text-blue-100">
+                <p className="truncate text-sm font-bold tracking-wide">
+                  {cardName}
+                </p>
+                <p className="mt-1 flex items-center gap-1.5 truncate text-xs text-indigo-100/80">
+                  <Landmark size={12} />
                   {bankName}
                 </p>
               </div>
             </div>
 
-            <Wifi
-              size={22}
-              className="rotate-90 text-white/80"
-              aria-label="Contactless card"
-            />
+            <div className="rounded-lg border border-white/10 bg-white/10 p-2">
+              <Wifi
+                size={19}
+                className="rotate-90 text-white/90"
+                aria-label="Contactless card"
+              />
+            </div>
           </div>
 
-          <div className="relative mt-7">
-            <p className="text-[10px] font-semibold uppercase tracking-[0.2em] text-blue-100">
+          {/* Card Number */}
+          <div className="relative mt-8">
+            <p className="text-[9px] font-semibold uppercase tracking-[0.2em] text-indigo-100/70">
               Card Number
             </p>
 
-            <p className="mt-2 font-mono text-base tracking-[0.12em] sm:text-lg">
+            <p className="mt-2 font-mono text-base tracking-[0.14em] text-white sm:text-lg">
               {getCardNumber(cardNumber)}
             </p>
           </div>
 
-          <div className="relative mt-5 flex items-end justify-between gap-3">
+          {/* Card Footer */}
+          <div className="relative mt-6 flex items-end justify-between gap-3">
             <div className="min-w-0">
-              <p className="text-[10px] uppercase tracking-wider text-blue-100">
+              <p className="text-[9px] font-semibold uppercase tracking-[0.16em] text-indigo-100/70">
                 Card Holder
               </p>
 
-              <p className="mt-1 truncate text-xs font-semibold uppercase tracking-wide">
+              <p className="mt-1 truncate text-xs font-bold uppercase tracking-wider">
                 {cardHolder || "CARD HOLDER"}
               </p>
             </div>
@@ -222,45 +242,56 @@ export default function CreditCardCard({ card }) {
               <p className={`text-lg ${brand.className}`}>
                 {brand.label}
               </p>
-              <p className="mt-0.5 text-[9px] text-blue-100">CREDIT</p>
+              <p className="mt-0.5 text-[9px] font-semibold tracking-[0.2em] text-indigo-100/70">
+                CREDIT
+              </p>
             </div>
           </div>
         </div>
 
-        {/* Status and Available Credit */}
-        <div className="mt-5 flex items-center justify-between gap-3">
+        {/* Available Credit */}
+        <div className="mt-5 flex items-start justify-between gap-3">
           <div className="min-w-0">
-            <p className="text-xs font-medium text-slate-500">
+            <p className="text-xs font-semibold text-slate-500">
               Available Credit
             </p>
 
             <p className="mt-1 break-words text-2xl font-bold tracking-tight text-slate-900">
               {formatCurrency(available, currency)}
             </p>
+
+            <p className="mt-1 text-[11px] text-slate-400">
+              Out of {formatCurrency(limit, currency)}
+            </p>
           </div>
 
           <span
-            className={`inline-flex shrink-0 items-center gap-1.5 rounded-full px-2.5 py-1.5 text-xs font-semibold capitalize ${statusClass}`}
+            className={`inline-flex shrink-0 items-center gap-1.5 rounded-full px-3 py-1.5 text-[11px] font-bold capitalize ring-1 ring-inset ${statusClass}`}
           >
-            <ShieldCheck size={14} />
+            <ShieldCheck size={13} />
             {status}
           </span>
         </div>
 
         {/* Credit Utilization */}
-        <div className="mt-5">
-          <div className="mb-2 flex items-center justify-between gap-3">
-            <span className="text-xs font-medium text-slate-500">
-              Credit Utilization
-            </span>
+        <div className="mt-5 rounded-xl border border-slate-100 bg-slate-50/70 p-4">
+          <div className="flex items-center justify-between gap-3">
+            <div>
+              <p className="text-xs font-bold text-slate-700">
+                Credit Utilization
+              </p>
+              <p className="mt-1 text-[10px] text-slate-400">
+                {usageLabel}
+              </p>
+            </div>
 
-            <span className="text-xs font-bold text-slate-700">
+            <span className="text-lg font-bold tabular-nums text-slate-900">
               {usagePercentage.toFixed(0)}%
             </span>
           </div>
 
           <div
-            className="h-2 overflow-hidden rounded-full bg-slate-100"
+            className="mt-4 h-2 overflow-hidden rounded-full bg-slate-200"
             role="progressbar"
             aria-label="Credit utilization"
             aria-valuenow={Math.round(usagePercentage)}
@@ -268,38 +299,60 @@ export default function CreditCardCard({ card }) {
             aria-valuemax={100}
           >
             <div
-              className={`h-full rounded-full transition-all duration-500 ${progressClass}`}
+              className={`h-full rounded-full transition-all duration-700 ${progressClass}`}
               style={{ width: `${usagePercentage}%` }}
             />
           </div>
 
-          <div className="mt-2 flex items-center justify-between gap-2 text-xs">
-            <span className="text-slate-500">
-              Used:{" "}
-              <span className="font-semibold text-slate-700">
+          <div className="mt-3 flex items-center justify-between gap-2">
+            <div>
+              <p className="text-[10px] text-slate-400">Used Credit</p>
+              <p className="mt-1 text-xs font-bold text-slate-700">
                 {formatCurrency(used, currency)}
-              </span>
-            </span>
+              </p>
+            </div>
 
-            <span className="text-slate-500">
-              Limit: {formatCurrency(limit, currency)}
-            </span>
+            <div className="text-right">
+              <p className="text-[10px] text-slate-400">Credit Limit</p>
+              <p className="mt-1 text-xs font-bold text-slate-700">
+                {formatCurrency(limit, currency)}
+              </p>
+            </div>
           </div>
+
+          {usagePercentage >= 80 && (
+            <div className="mt-3 flex items-start gap-2 rounded-lg bg-rose-50 px-3 py-2 text-[11px] font-medium text-rose-700">
+              <CircleAlert size={14} className="mt-0.5 shrink-0" />
+              Your credit utilization is high. Consider reducing your outstanding balance.
+            </div>
+          )}
         </div>
 
         {/* Billing Information */}
         {(billingDate || dueDate) && (
-          <div className="mt-4 grid grid-cols-2 gap-3 rounded-xl bg-slate-50 p-3">
-            <div>
-              <p className="text-xs text-slate-500">Billing Date</p>
-              <p className="mt-1 text-sm font-semibold text-slate-800">
+          <div className="mt-4 grid grid-cols-2 gap-3">
+            <div className="rounded-xl border border-slate-100 bg-white p-3.5">
+              <div className="flex items-center gap-2 text-slate-400">
+                <CalendarDays size={14} />
+                <p className="text-[10px] font-semibold uppercase tracking-wide">
+                  Billing Date
+                </p>
+              </div>
+
+              <p className="mt-2 text-sm font-bold text-slate-800">
                 {formatDate(billingDate)}
               </p>
             </div>
 
-            <div>
-              <p className="text-xs text-slate-500">Payment Due</p>
-              <p className="mt-1 text-sm font-semibold text-slate-800">
+            <div className="rounded-xl border border-slate-100 bg-white p-3.5">
+              <div className="flex items-center gap-2 text-slate-400">
+                <CalendarDays size={14} />
+                <p className="text-[10px] font-semibold uppercase tracking-wide">
+                  Payment Due
+                </p>
+              </div>
+
+              <p className="mt-2 text-sm font-bold text-slate-800">
                 {formatDate(dueDate)}
               </p>
             </div>
@@ -312,7 +365,7 @@ export default function CreditCardCard({ card }) {
             <>
               <Link
                 to={`/credit-cards/${cardId}`}
-                className="inline-flex flex-1 items-center justify-center gap-2 rounded-xl bg-blue-700 px-4 py-3 text-sm font-semibold text-white transition hover:bg-blue-800 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2"
+                className="inline-flex flex-1 items-center justify-center gap-2 rounded-xl bg-violet-700 px-4 py-3 text-sm font-bold text-white shadow-sm shadow-violet-700/20 transition hover:bg-violet-800 focus:outline-none focus:ring-2 focus:ring-violet-500 focus:ring-offset-2"
               >
                 <Eye size={16} />
                 View Details
@@ -323,7 +376,7 @@ export default function CreditCardCard({ card }) {
                 to={`/credit-cards/${cardId}/edit`}
                 aria-label={`Edit ${cardName}`}
                 title="Edit credit card"
-                className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-600 transition hover:border-blue-200 hover:bg-blue-50 hover:text-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2"
+                className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-600 transition hover:border-violet-200 hover:bg-violet-50 hover:text-violet-700 focus:outline-none focus:ring-2 focus:ring-violet-500 focus:ring-offset-2"
               >
                 <Pencil size={17} />
               </Link>

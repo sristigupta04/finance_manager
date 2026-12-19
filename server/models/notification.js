@@ -50,6 +50,13 @@ const notificationSchema = new mongoose.Schema(
       trim: true,
     },
 
+    // Used to prevent duplicate budget / recurring / goal alerts.
+    dedupeKey: {
+      type: String,
+      default: undefined,
+      trim: true,
+    },
+
     expiresAt: {
       type: Date,
       default: null,
@@ -65,6 +72,14 @@ notificationSchema.index({
   isRead: 1,
   createdAt: -1,
 });
+
+notificationSchema.index(
+  { user: 1, dedupeKey: 1 },
+  {
+    unique: true,
+    partialFilterExpression: { dedupeKey: { $type: "string" } },
+  }
+);
 
 notificationSchema.index(
   { expiresAt: 1 },

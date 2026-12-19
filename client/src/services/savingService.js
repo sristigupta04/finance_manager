@@ -15,6 +15,11 @@ export async function updateSavingGoal(id, data) {
   return response.data?.goal;
 }
 
+export async function addSavingContribution(id, data) {
+  const response = await api.post(`/saving-goals/${id}/contributions`, data);
+  return response.data;
+}
+
 export async function deleteSavingGoal(id) {
   const response = await api.delete(`/saving-goals/${id}`);
   return response.data;

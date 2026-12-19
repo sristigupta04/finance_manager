@@ -1,30 +1,33 @@
-
-import { useMemo } from "react";
-import { Link, useParams } from "react-router-dom";
+import { useEffect, useState } from "react";
+import { Link, useNavigate, useParams } from "react-router-dom";
 import {
   ArrowLeft,
-  FileCheck2,
   CheckCircle2,
   AlertCircle,
   XCircle,
-  Wallet,
+  FileSearch,
   CalendarDays,
-  Download,
-  Clock,
-  Hash,
-  FileText,
   ShieldCheck,
+  Landmark,
 } from "lucide-react";
 
-const STORAGE_KEY = "expenseTrackerReconciliations";
+import reconciliationService from "../../services/reconciliationService";
 
-const readReconciliations = () => {
+const RECONCILIATION_KEY = "expenseTrackerReconciliations";
+
+function readRecord(id) {
   try {
-    const data = JSON.parse(localStorage.getItem(STORAGE_KEY) || "[]");
-    return Array.isArray(data) ? data : [];
+    const list = JSON.parse(localStorage.getItem(RECONCILIATION_KEY) || "[]");
+    if (!Array.isArray(list)) return null;
+    return list.find((item) => String(item.id) === String(id)) || null;
   } catch {
-    return [];
+    return null;
   }
+}
+
+const toNumber = (value) => {
+  const number = Number(value);
+  return Number.isFinite(number) ? number : 0;
 };
 
 const formatCurrency = (amount, currency = "INR") => {
@@ -33,498 +36,375 @@ const formatCurrency = (amount, currency = "INR") => {
       style: "currency",
       currency,
       maximumFractionDigits: 2,
-    }).format(Number(amount) || 0);
+    }).format(toNumber(amount));
   } catch {
-    return `₹${(Number(amount) || 0).toLocaleString("en-IN")}`;
+    return `${currency} ${toNumber(amount).toLocaleString("en-IN")}`;
   }
+};
+
+const formatDate = (value) => {
+  if (!value) return "—";
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return String(value);
+  return date.toLocaleDateString("en-IN", {
+    day: "2-digit",
+    month: "short",
+    year: "numeric",
+  });
 };
 
 const getAmount = (transaction) => {
   if (!transaction) return 0;
-
-  const amount = Number(transaction.amount) || 0;
+  const amount = Math.abs(toNumber(transaction.amount));
   const type = String(transaction.type || "").toLowerCase();
-
-  if (["debit", "expense", "withdrawal"].includes(type)) {
-    return -Math.abs(amount);
-  }
-
-  if (["credit", "income", "deposit"].includes(type)) {
-    return Math.abs(amount);
-  }
-
+  if (["debit", "expense", "withdrawal"].includes(type)) return -amount;
   return amount;
 };
 
-const getDate = (transaction) =>
-  String(
-    transaction?.date || transaction?.transactionDate || "—"
-  ).slice(0, 10);
+const getDescription = (transaction) =>
+  transaction?.description ||
+  transaction?.narration ||
+  transaction?.title ||
+  transaction?.merchant ||
+  "Transaction";
 
-function formatDate(value) {
-  if (!value) return "—";
+const statusStyles = {
+  Matched: {
+    icon: CheckCircle2,
+    className: "bg-emerald-50 text-emerald-700",
+  },
+  Unmatched: {
+    icon: AlertCircle,
+    className: "bg-amber-50 text-amber-700",
+  },
+  "Missing in Bank Statement": {
+    icon: XCircle,
+    className: "bg-rose-50 text-rose-700",
+  },
+  "Missing in App": {
+    icon: FileSearch,
+    className: "bg-blue-50 text-blue-700",
+  },
+};
 
-  const date = new Date(value);
+function StatusBadge({ status }) {
+  const config = statusStyles[status] || {
+    icon: AlertCircle,
+    className: "bg-slate-100 text-slate-600",
+  };
+  const Icon = config.icon;
 
-  if (Number.isNaN(date.getTime())) return String(value);
-
-  return date.toLocaleString("en-IN", {
-    dateStyle: "medium",
-    timeStyle: "short",
-  });
+  return (
+    <span
+      className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold ${config.className}`}
+    >
+      <Icon size={13} />
+      {status}
+    </span>
+  );
 }
 
 export default function ReconciliationDetails() {
-  const { id } = useParams();
+  const { reconciliationId } = useParams();
+  const navigate = useNavigate();
 
-  const record = useMemo(() => {
-    return readReconciliations().find(
-      (item) => String(item.id) === String(id)
+  const [record, setRecord] = useState(() => readRecord(reconciliationId));
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    let active = true;
+    setLoading(true);
+
+    const isValidId = /^[a-f\d]{24}$/i.test(String(reconciliationId || ""));
+
+    if (!isValidId) {
+      setRecord(readRecord(reconciliationId));
+      setLoading(false);
+      return () => {
+        active = false;
+      };
+    }
+
+    reconciliationService
+      .getById(reconciliationId)
+      .then((response) => {
+        if (!active) return;
+
+        const item = response?.reconciliation;
+
+        if (!item) {
+          setRecord(readRecord(reconciliationId));
+          return;
+        }
+
+        const normalized = {
+          ...item,
+          id: String(item._id ?? item.id ?? reconciliationId),
+          savedAt: item.savedAt || item.createdAt,
+        };
+
+        setRecord(normalized);
+
+        // Keep a local copy as an offline fallback.
+        try {
+          const list = JSON.parse(
+            localStorage.getItem(RECONCILIATION_KEY) || "[]"
+          );
+          const kept = Array.isArray(list)
+            ? list.filter((entry) => String(entry.id) !== String(normalized.id))
+            : [];
+          localStorage.setItem(
+            RECONCILIATION_KEY,
+            JSON.stringify([normalized, ...kept])
+          );
+        } catch {
+          // Local cache is optional.
+        }
+      })
+      .catch(() => {
+        if (!active) return;
+        setRecord(readRecord(reconciliationId));
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [reconciliationId]);
+
+  if (loading) {
+    return (
+      <main className="flex min-h-screen items-center justify-center bg-slate-50 px-4 py-10">
+        <p className="text-sm font-medium text-slate-500">
+          Loading reconciliation report...
+        </p>
+      </main>
     );
-  }, [id]);
+  }
 
-  const rows = Array.isArray(record?.rows) ? record.rows : [];
-
-  const summary = useMemo(() => {
-    const matched = rows.filter(
-      (row) => row.status === "Matched"
-    ).length;
-
-    const unmatched = rows.filter(
-      (row) => row.status === "Unmatched"
-    ).length;
-
-    const missing = rows.filter(
-      (row) => row.status === "Missing in Bank Statement"
-    ).length;
-
-    return {
-      matched,
-      unmatched,
-      missing,
-      total: rows.length,
-    };
-  }, [rows]);
-
-  const matchPercentage =
-    summary.total > 0
-      ? (summary.matched / summary.total) * 100
-      : 0;
-
-  // CSV Export
-  const exportCSV = () => {
-    if (!record) return;
-
-    const escapeCSV = (value) => {
-      return `"${String(value ?? "").replace(/"/g, '""')}"`;
-    };
-
-    const header = [
-      "Status",
-      "Bank Date",
-      "Bank Description",
-      "Bank Amount",
-      "App Date",
-      "App Description",
-      "App Amount",
-    ];
-
-    const data = rows.map((row) => [
-      row.status || "Unknown",
-      row.bankTransaction ? getDate(row.bankTransaction) : "",
-      row.bankTransaction?.description || "",
-      row.bankTransaction ? getAmount(row.bankTransaction) : "",
-      row.appTransaction ? getDate(row.appTransaction) : "",
-      row.appTransaction?.description ||
-        row.appTransaction?.title ||
-        "",
-      row.appTransaction ? getAmount(row.appTransaction) : "",
-    ]);
-
-    const csv = [header, ...data]
-      .map((row) => row.map(escapeCSV).join(","))
-      .join("\n");
-
-    const blob = new Blob(["\uFEFF" + csv], {
-      type: "text/csv;charset=utf-8;",
-    });
-
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement("a");
-
-    link.href = url;
-    link.download = `reconciliation-${record.id}.csv`;
-
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-
-    URL.revokeObjectURL(url);
-  };
-
-  // Record Not Found
   if (!record) {
     return (
-      <main className="min-h-screen bg-slate-50 px-4 py-8 sm:px-6">
-        <div className="mx-auto flex min-h-[70vh] max-w-xl items-center justify-center">
-          <section className="w-full rounded-2xl border border-slate-200 bg-white p-8 text-center shadow-sm">
-            <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-2xl bg-blue-50 text-blue-700">
-              <FileCheck2 size={32} />
-            </div>
-
-            <h1 className="mt-5 text-xl font-bold text-slate-900">
-              Reconciliation Not Found
-            </h1>
-
-            <p className="mt-2 text-sm leading-6 text-slate-500">
-              Ye record exist nahi karta ya browser storage se remove ho gaya hai.
-            </p>
-
-            <Link
-              to="/reconciliation"
-              className="mt-6 inline-flex items-center justify-center gap-2 rounded-xl bg-[#0D21A1] px-5 py-3 text-sm font-semibold text-white transition hover:bg-[#03045E] focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2"
-            >
-              <ArrowLeft size={17} />
-              Back to Reconciliation
-            </Link>
-          </section>
+      <main className="min-h-screen bg-slate-50 px-4 py-10 sm:px-6 lg:px-8">
+        <div className="mx-auto max-w-2xl rounded-2xl border border-slate-200 bg-white p-8 text-center">
+          <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-violet-50 text-violet-700">
+            <ShieldCheck size={26} />
+          </div>
+          <h1 className="mt-4 text-xl font-bold text-slate-900">
+            Reconciliation report not found
+          </h1>
+          <p className="mt-2 text-sm text-slate-500">
+            This report does not exist in your account. It may have been
+            deleted.
+          </p>
+          <button
+            type="button"
+            onClick={() => navigate("/reconciliation")}
+            className="mt-6 inline-flex items-center gap-2 rounded-xl bg-violet-700 px-5 py-3 text-sm font-semibold text-white hover:bg-violet-800"
+          >
+            <ArrowLeft size={16} />
+            Back to Reconciliation
+          </button>
         </div>
       </main>
     );
   }
 
-  return (
-    <main className="min-h-screen space-y-6 bg-slate-50 p-4 text-slate-900 sm:p-6 lg:p-8">
-      <div className="mx-auto max-w-7xl space-y-6">
+  const rows = Array.isArray(record.rows) ? record.rows : [];
+  const currency = record.currency || "INR";
 
-        {/* Header */}
-        <header className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
+  return (
+    <main className="min-h-screen bg-slate-50 px-4 py-6 sm:px-6 lg:px-8">
+      <div className="mx-auto max-w-7xl space-y-6">
+        <header className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
           <div>
             <Link
               to="/reconciliation"
-              className="inline-flex items-center gap-2 text-sm font-medium text-slate-500 transition hover:text-[#0D21A1]"
+              className="inline-flex items-center gap-2 text-sm font-semibold text-slate-500 hover:text-violet-700"
             >
-              <ArrowLeft size={17} />
-              Back to Reconciliation
+              <ArrowLeft size={16} />
+              Reconciliation
             </Link>
-
-            <h1 className="mt-4 text-2xl font-extrabold tracking-tight text-slate-900 sm:text-3xl">
-              Reconciliation Details
+            <h1 className="mt-3 text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl">
+              Reconciliation Report
             </h1>
-
-            <p className="mt-2 text-sm text-slate-500">
-              Complete report for {record.accountName || "your bank account"}.
+            <p className="mt-1 text-sm text-slate-500">
+              {record.accountName || "Bank account"} · Saved{" "}
+              {formatDate(record.savedAt || record.createdAt)}
             </p>
           </div>
 
-          <button
-            type="button"
-            onClick={exportCSV}
-            className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#0D21A1] px-5 py-3 text-sm font-semibold text-white shadow-sm transition hover:bg-[#03045E] focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2"
-          >
-            <Download size={17} />
-            Export Report
-          </button>
+          <StatusBadge status={record.status || "Needs Review"} />
         </header>
 
-        {/* Record Information */}
-        <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
-          <div className="flex flex-col justify-between gap-5 sm:flex-row sm:items-start">
-            <div className="flex min-w-0 items-start gap-4">
-              <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-blue-50 text-blue-800">
-                <Wallet size={25} />
-              </div>
+        <section className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+          <SummaryCard
+            label="Matched"
+            value={record.matchedCount || 0}
+            tone="emerald"
+            icon={<CheckCircle2 size={19} />}
+          />
+          <SummaryCard
+            label="Unmatched"
+            value={record.unmatchedCount || 0}
+            tone="amber"
+            icon={<AlertCircle size={19} />}
+          />
+          <SummaryCard
+            label="Missing in bank"
+            value={record.missingCount || 0}
+            tone="rose"
+            icon={<XCircle size={19} />}
+          />
+        </section>
 
-              <div className="min-w-0">
-                <h2 className="break-words text-lg font-bold text-slate-900">
-                  {record.accountName || "Bank Account"}
-                </h2>
-
-                <p className="mt-1 break-all text-xs text-slate-500">
-                  Reconciliation ID: {record.id}
-                </p>
-
-                {record.statementId && (
-                  <p className="mt-1 break-all text-xs text-slate-500">
-                    Statement ID: {record.statementId}
-                  </p>
-                )}
-              </div>
+        <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white">
+          <div className="flex items-center gap-3 border-b border-slate-100 p-5">
+            <div className="rounded-xl bg-violet-50 p-2.5 text-violet-700">
+              <CalendarDays size={20} />
             </div>
-
-            <StatusBadge status={record.status || "Needs Review"} />
-          </div>
-
-          <div className="mt-6 grid gap-5 border-t border-slate-100 pt-5 sm:grid-cols-2">
-            <InfoItem
-              icon={<CalendarDays size={17} />}
-              label="Reconciliation Created"
-              value={formatDate(record.createdAt)}
-            />
-
-            <InfoItem
-              icon={<Clock size={17} />}
-              label="Saved At"
-              value={formatDate(record.savedAt)}
-            />
-          </div>
-        </section>
-
-        {/* Summary Cards */}
-        <section className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-          <SummaryCard
-            title="Total Compared"
-            value={summary.total}
-            icon={<FileCheck2 size={21} />}
-            color="blue"
-          />
-
-          <SummaryCard
-            title="Matched"
-            value={summary.matched}
-            icon={<CheckCircle2 size={21} />}
-            color="emerald"
-          />
-
-          <SummaryCard
-            title="Unmatched Bank Entries"
-            value={summary.unmatched}
-            icon={<AlertCircle size={21} />}
-            color="amber"
-          />
-
-          <SummaryCard
-            title="Missing in Statement"
-            value={summary.missing}
-            icon={<XCircle size={21} />}
-            color="rose"
-          />
-        </section>
-
-        {/* Reconciliation Overview */}
-        <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
-          <div className="flex flex-col justify-between gap-2 sm:flex-row sm:items-center">
             <div>
-              <h2 className="font-bold text-slate-900">
-                Reconciliation Overview
-              </h2>
-
-              <p className="mt-1 text-sm text-slate-500">
-                Matching progress of your transactions.
+              <h2 className="font-bold text-slate-900">Matched Rows</h2>
+              <p className="mt-0.5 text-xs text-slate-500">
+                {rows.length} total entries in this report
               </p>
-            </div>
-
-            <span className="text-xl font-extrabold text-emerald-700">
-              {matchPercentage.toFixed(1)}%
-            </span>
-          </div>
-
-          {summary.total === 0 ? (
-            <p className="mt-5 rounded-xl bg-slate-50 p-4 text-sm text-slate-500">
-              Is record mein transaction details available nahi hain.
-            </p>
-          ) : (
-            <>
-              <div
-                className="mt-5 h-3 overflow-hidden rounded-full bg-slate-100"
-                role="progressbar"
-                aria-valuenow={Number(matchPercentage.toFixed(1))}
-                aria-valuemin={0}
-                aria-valuemax={100}
-                aria-label="Matched transactions percentage"
-              >
-                <div
-                  className="h-full rounded-full bg-emerald-500 transition-all duration-500"
-                  style={{ width: `${matchPercentage}%` }}
-                />
-              </div>
-
-              <div className="mt-3 flex flex-wrap justify-between gap-2 text-sm">
-                <span className="text-slate-500">
-                  {matchPercentage.toFixed(1)}% matched
-                </span>
-
-                <span className="font-semibold text-slate-800">
-                  {summary.matched} of {summary.total} records
-                </span>
-              </div>
-            </>
-          )}
-
-          <div className="mt-5 flex flex-wrap gap-4 border-t border-slate-100 pt-4 text-xs text-slate-500">
-            <span className="flex items-center gap-2">
-              <span className="h-2.5 w-2.5 rounded-full bg-emerald-500" />
-              Matched
-            </span>
-
-            <span className="flex items-center gap-2">
-              <span className="h-2.5 w-2.5 rounded-full bg-amber-500" />
-              Unmatched
-            </span>
-
-            <span className="flex items-center gap-2">
-              <span className="h-2.5 w-2.5 rounded-full bg-rose-500" />
-              Missing in Statement
-            </span>
-          </div>
-
-          <p className="mt-4 text-xs leading-5 text-slate-500">
-            Matched records were paired using the reconciliation logic used
-            when the report was generated. Review unmatched entries before
-            treating the statement as reconciled.
-          </p>
-        </section>
-
-        {/* Transaction Comparison */}
-        <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
-          <div className="border-b border-slate-100 p-5 sm:p-6">
-            <div className="flex items-center gap-3">
-              <div className="rounded-xl bg-blue-50 p-2.5 text-blue-800">
-                <FileText size={20} />
-              </div>
-
-              <div>
-                <h2 className="font-bold text-slate-900">
-                  Transaction Comparison
-                </h2>
-
-                <p className="mt-1 text-sm text-slate-500">
-                  Bank statement entries compared with app transactions.
-                </p>
-              </div>
             </div>
           </div>
 
           {rows.length === 0 ? (
-            <div className="p-10 text-center">
-              <FileCheck2
-                size={35}
-                className="mx-auto text-slate-300"
-              />
-
-              <p className="mt-3 text-sm text-slate-500">
-                No transaction comparison details saved in this record.
-              </p>
+            <div className="p-10 text-center text-sm text-slate-500">
+              This report has no rows.
             </div>
           ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full min-w-[950px] text-left text-sm">
-                <thead className="bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
-                  <tr>
-                    <th className="px-4 py-4 font-semibold">Status</th>
-                    <th className="px-4 py-4 font-semibold">
-                      Bank Transaction
-                    </th>
-                    <th className="px-4 py-4 text-right font-semibold">
-                      Bank Amount
-                    </th>
-                    <th className="px-4 py-4 font-semibold">
-                      App Transaction
-                    </th>
-                    <th className="px-4 py-4 text-right font-semibold">
-                      App Amount
-                    </th>
-                  </tr>
-                </thead>
-
-                <tbody className="divide-y divide-slate-100">
-                  {rows.map((row, index) => (
-                    <tr
-                      key={row.id || index}
-                      className="align-top transition hover:bg-blue-50/30"
-                    >
-                      <td className="px-4 py-4">
-                        <StatusBadge status={row.status} />
-                      </td>
-
-                      <td className="px-4 py-4">
-                        {row.bankTransaction ? (
-                          <>
-                            <p className="max-w-xs break-words font-medium text-slate-800">
-                              {row.bankTransaction.description ||
-                                "Bank transaction"}
-                            </p>
-
-                            <p className="mt-1 text-xs text-slate-500">
-                              {getDate(row.bankTransaction)}
-                            </p>
-                          </>
-                        ) : (
-                          <span className="text-slate-400">
-                            Not found
-                          </span>
-                        )}
-                      </td>
-
-                      <td className="whitespace-nowrap px-4 py-4 text-right font-semibold text-slate-800">
-                        {row.bankTransaction
-                          ? formatCurrency(getAmount(row.bankTransaction))
-                          : "—"}
-                      </td>
-
-                      <td className="px-4 py-4">
-                        {row.appTransaction ? (
-                          <>
-                            <p className="max-w-xs break-words font-medium text-slate-800">
-                              {row.appTransaction.description ||
-                                row.appTransaction.title ||
-                                "App transaction"}
-                            </p>
-
-                            <p className="mt-1 text-xs text-slate-500">
-                              {getDate(row.appTransaction)}
-                            </p>
-                          </>
-                        ) : (
-                          <span className="text-slate-400">
-                            Not found
-                          </span>
-                        )}
-                      </td>
-
-                      <td className="whitespace-nowrap px-4 py-4 text-right font-semibold text-slate-800">
-                        {row.appTransaction
-                          ? formatCurrency(getAmount(row.appTransaction))
-                          : "—"}
-                      </td>
+            <>
+              <div className="hidden overflow-x-auto md:block">
+                <table className="w-full min-w-[820px] text-left text-sm">
+                  <thead>
+                    <tr className="border-b border-slate-100 bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
+                      <th className="px-5 py-3 font-semibold">Status</th>
+                      <th className="px-5 py-3 font-semibold">Bank Transaction</th>
+                      <th className="px-5 py-3 font-semibold">Bank Amount</th>
+                      <th className="px-5 py-3 font-semibold">App Transaction</th>
+                      <th className="px-5 py-3 font-semibold">App Amount</th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {rows.map((row, index) => (
+                      <tr key={row.id || index} className="hover:bg-slate-50/70">
+                        <td className="px-5 py-4">
+                          <StatusBadge status={row.status} />
+                        </td>
+                        <td className="px-5 py-4">
+                          {row.bankTransaction ? (
+                            <>
+                              <p className="font-medium text-slate-800">
+                                {getDescription(row.bankTransaction)}
+                              </p>
+                              <p className="mt-0.5 text-xs text-slate-400">
+                                {formatDate(
+                                  row.bankTransaction.date ||
+                                    row.bankTransaction.transactionDate
+                                )}
+                              </p>
+                            </>
+                          ) : (
+                            <span className="text-slate-400">—</span>
+                          )}
+                        </td>
+                        <td className="whitespace-nowrap px-5 py-4 font-semibold tabular-nums text-slate-700">
+                          {row.bankTransaction
+                            ? formatCurrency(getAmount(row.bankTransaction), currency)
+                            : "—"}
+                        </td>
+                        <td className="px-5 py-4">
+                          {row.appTransaction ? (
+                            <>
+                              <p className="font-medium text-slate-800">
+                                {getDescription(row.appTransaction)}
+                              </p>
+                              <p className="mt-0.5 text-xs text-slate-400">
+                                {formatDate(
+                                  row.appTransaction.date ||
+                                    row.appTransaction.transactionDate
+                                )}
+                              </p>
+                            </>
+                          ) : (
+                            <span className="text-slate-400">—</span>
+                          )}
+                        </td>
+                        <td className="whitespace-nowrap px-5 py-4 font-semibold tabular-nums text-slate-700">
+                          {row.appTransaction
+                            ? formatCurrency(getAmount(row.appTransaction), currency)
+                            : "—"}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+
+              <div className="divide-y divide-slate-100 md:hidden">
+                {rows.map((row, index) => (
+                  <article key={row.id || index} className="space-y-3 p-4">
+                    <StatusBadge status={row.status} />
+                    <div className="rounded-xl bg-slate-50 p-3 text-sm">
+                      <div className="flex items-start gap-2">
+                        <Landmark size={15} className="mt-0.5 shrink-0 text-slate-400" />
+                        <div className="min-w-0 flex-1">
+                          <p className="break-words font-medium text-slate-800">
+                            {row.bankTransaction
+                              ? getDescription(row.bankTransaction)
+                              : "No bank transaction"}
+                          </p>
+                          {row.bankTransaction && (
+                            <p className="mt-1 text-xs text-slate-500">
+                              {formatDate(
+                                row.bankTransaction.date ||
+                                  row.bankTransaction.transactionDate
+                              )}{" "}
+                              ·{" "}
+                              {formatCurrency(getAmount(row.bankTransaction), currency)}
+                            </p>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+                    <div className="rounded-xl bg-slate-50 p-3 text-sm">
+                      <div className="flex items-start gap-2">
+                        <FileSearch size={15} className="mt-0.5 shrink-0 text-slate-400" />
+                        <div className="min-w-0 flex-1">
+                          <p className="break-words font-medium text-slate-800">
+                            {row.appTransaction
+                              ? getDescription(row.appTransaction)
+                              : "No app transaction"}
+                          </p>
+                          {row.appTransaction && (
+                            <p className="mt-1 text-xs text-slate-500">
+                              {formatDate(
+                                row.appTransaction.date ||
+                                  row.appTransaction.transactionDate
+                              )}{" "}
+                              ·{" "}
+                              {formatCurrency(getAmount(row.appTransaction), currency)}
+                            </p>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+                  </article>
+                ))}
+              </div>
+            </>
           )}
         </section>
 
-        {/* Footer Actions */}
-        <div className="flex flex-wrap gap-3">
-          <Link
-            to="/reconciliation"
-            className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-5 py-3 text-sm font-semibold text-slate-700 transition hover:border-blue-200 hover:bg-blue-50"
-          >
-            <ArrowLeft size={17} />
-            Back to Reconciliation
-          </Link>
-
-          <Link
-            to="/bank-transactions"
-            className="inline-flex items-center gap-2 rounded-xl bg-[#0D21A1] px-5 py-3 text-sm font-semibold text-white transition hover:bg-[#03045E]"
-          >
-            <Wallet size={17} />
-            View Bank Transactions
-          </Link>
-        </div>
-
-        {/* Security Note */}
-        <div className="flex items-start gap-3 rounded-xl border border-blue-100 bg-blue-50/70 p-4">
-          <ShieldCheck
-            size={19}
-            className="mt-0.5 shrink-0 text-blue-700"
-          />
-
-          <p className="text-xs leading-5 text-slate-600">
-            This page displays locally saved reconciliation information.
-            Always review unmatched entries before considering your records
-            reconciled.
+        <div className="flex items-start gap-3 rounded-xl border border-slate-200 bg-white p-4">
+          <ShieldCheck size={18} className="mt-0.5 shrink-0 text-violet-700" />
+          <p className="text-xs leading-5 text-slate-500">
+            A matched result is an automated comparison between Finora records and
+            imported bank rows. It is not confirmation from your bank.
           </p>
         </div>
       </div>
@@ -532,80 +412,20 @@ export default function ReconciliationDetails() {
   );
 }
 
-/* Summary Card */
-function SummaryCard({ title, value, icon, color }) {
-  const colors = {
-    blue: "bg-blue-50 text-blue-700",
+function SummaryCard({ label, value, tone, icon }) {
+  const tones = {
     emerald: "bg-emerald-50 text-emerald-700",
     amber: "bg-amber-50 text-amber-700",
     rose: "bg-rose-50 text-rose-700",
   };
 
   return (
-    <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm transition hover:-translate-y-0.5 hover:shadow-md">
+    <article className="rounded-2xl border border-slate-200 bg-white p-5">
       <div className="flex items-center justify-between gap-3">
-        <p className="text-sm font-medium text-slate-500">
-          {title}
-        </p>
-
-        <div className={`rounded-xl p-2.5 ${colors[color] || colors.blue}`}>
-          {icon}
-        </div>
+        <p className="text-sm font-medium text-slate-500">{label}</p>
+        <div className={`rounded-xl p-2.5 ${tones[tone]}`}>{icon}</div>
       </div>
-
-      <p className="mt-4 text-2xl font-extrabold tabular-nums text-slate-900">
-        {value}
-      </p>
-    </div>
-  );
-}
-
-/* Information Item */
-function InfoItem({ icon, label, value }) {
-  return (
-    <div className="flex min-w-0 items-start gap-3">
-      <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-slate-100 text-slate-600">
-        {icon}
-      </div>
-
-      <div className="min-w-0">
-        <p className="text-xs font-medium text-slate-500">
-          {label}
-        </p>
-
-        <p className="mt-1 break-words text-sm font-semibold text-slate-800">
-          {value}
-        </p>
-      </div>
-    </div>
-  );
-}
-
-/* Status Badge */
-function StatusBadge({ status }) {
-  const normalized = String(status || "").toLowerCase();
-
-  const isMatched =
-    normalized === "matched" || normalized === "reconciled";
-
-  const isUnmatched =
-    normalized === "unmatched" || normalized === "needs review";
-
-  const isPending = normalized === "pending";
-
-  const color = isMatched
-    ? "border-emerald-200 bg-emerald-50 text-emerald-700"
-    : isUnmatched
-      ? "border-amber-200 bg-amber-50 text-amber-700"
-      : isPending
-        ? "border-blue-200 bg-blue-50 text-blue-700"
-        : "border-rose-200 bg-rose-50 text-rose-700";
-
-  return (
-    <span
-      className={`inline-flex whitespace-nowrap rounded-full border px-3 py-1 text-xs font-semibold ${color}`}
-    >
-      {status || "Unknown"}
-    </span>
+      <p className="mt-3 text-2xl font-bold text-slate-900">{value}</p>
+    </article>
   );
 }

@@ -9,6 +9,8 @@ import {
   CheckCircle2,
   X,
   LockKeyhole,
+  FileText,
+  Info,
 } from "lucide-react";
 
 const reasons = [
@@ -38,7 +40,7 @@ export default function DeleteAccount() {
     if (!cleanEmail) {
       setStatus({
         type: "error",
-        text: "Enter your account email address.",
+        text: "Please enter your account email address.",
       });
       return;
     }
@@ -62,7 +64,7 @@ export default function DeleteAccount() {
     if (!acknowledged) {
       setStatus({
         type: "error",
-        text: "Please confirm that you understand this action may be permanent.",
+        text: "Please acknowledge the consequences before continuing.",
       });
       return;
     }
@@ -71,43 +73,33 @@ export default function DeleteAccount() {
     setShowConfirm(true);
   }
 
-  async function handleDeleteRequest() {
+  function handleDeleteRequest() {
     if (busy) return;
 
     setBusy(true);
-    setStatus(null);
+    setShowConfirm(false);
 
-    try {
-      /*
-       * Backend deletion is intentionally not connected.
-       * Never delete an account using only a client-side email value.
-       * A real implementation must verify identity on the server.
-       */
+    setStatus({
+      type: "error",
+      text: "Permanent account deletion is not connected to the backend yet. Your account has NOT been deleted. No deletion request was submitted.",
+    });
 
-      setShowConfirm(false);
+    setBusy(false);
+  }
 
-      setStatus({
-        type: "error",
-        text: "Account deletion is not connected yet. Your account has NOT been deleted. Connect the backend API before enabling permanent deletion.",
-      });
-    } catch {
-      setStatus({
-        type: "error",
-        text: "Unable to process the request. Please try again.",
-      });
-    } finally {
-      setBusy(false);
-    }
+  function closeDialog() {
+    if (!busy) setShowConfirm(false);
   }
 
   return (
     <main className="min-h-screen bg-slate-50 px-4 py-6 text-slate-900 sm:px-6 sm:py-8 lg:px-8">
       <div className="mx-auto max-w-3xl">
-        {/* Back button */}
+
+        {/* Back Navigation */}
         <button
           type="button"
           onClick={() => navigate("/settings/account")}
-          className="mb-6 inline-flex items-center gap-2 text-sm font-semibold text-slate-500 transition hover:text-blue-800"
+          className="mb-6 inline-flex items-center gap-2 text-sm font-medium text-slate-500 transition hover:text-violet-700"
         >
           <ArrowLeft size={18} />
           Back to Account Management
@@ -115,118 +107,109 @@ export default function DeleteAccount() {
 
         {/* Header */}
         <header className="mb-7">
-          <div className="mb-3 inline-flex items-center gap-2 rounded-full border border-red-200 bg-red-50 px-3 py-1.5 text-xs font-bold uppercase tracking-wide text-red-700">
-            <Trash2 size={15} />
-            Permanent account action
+          <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-xl border border-rose-200 bg-rose-50 text-rose-700">
+            <Trash2 size={22} />
           </div>
 
-          <h1 className="text-3xl font-bold tracking-tight sm:text-4xl">
-            Delete account
+          <p className="text-sm font-semibold text-violet-700">
+            Account Settings
+          </p>
+
+          <h1 className="mt-1 text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl">
+            Delete Account
           </h1>
 
           <p className="mt-3 text-sm leading-6 text-slate-500 sm:text-base">
-            Review the consequences carefully before requesting permanent
-            deletion of your Expense Tracker account.
+            Permanently deleting an account is a serious action.
+            Review the information below before continuing.
           </p>
         </header>
 
-        {/* Status message */}
+        {/* Status */}
         {status && (
           <div
-            role="status"
-            aria-live="polite"
-            className={`mb-5 flex items-start gap-3 rounded-xl border p-4 text-sm leading-6 ${
-              status.type === "success"
-                ? "border-emerald-200 bg-emerald-50 text-emerald-800"
-                : "border-red-200 bg-red-50 text-red-800"
-            }`}
+            role="alert"
+            aria-live="assertive"
+            className="mb-5 flex items-start gap-3 rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm leading-6 text-rose-800"
           >
-            {status.type === "success" ? (
-              <CheckCircle2 size={19} className="mt-0.5 shrink-0" />
-            ) : (
-              <AlertTriangle size={19} className="mt-0.5 shrink-0" />
-            )}
-
+            <AlertTriangle size={19} className="mt-0.5 shrink-0" />
             <span>{status.text}</span>
           </div>
         )}
 
-        {/* Permanent deletion warning */}
-        <section className="mb-6 rounded-2xl border border-red-200 bg-red-50 p-5 sm:p-6">
+        {/* Permanent Deletion Warning */}
+        <section className="mb-6 rounded-2xl border border-rose-200 bg-rose-50 p-5 sm:p-6">
           <div className="flex items-start gap-3">
             <ShieldAlert
-              size={25}
-              className="mt-0.5 shrink-0 text-red-700"
+              size={24}
+              className="mt-0.5 shrink-0 text-rose-700"
             />
 
             <div>
-              <h2 className="font-bold text-red-950">
-                This action may be irreversible
+              <h2 className="font-bold text-rose-950">
+                Permanent account deletion
               </h2>
 
-              <p className="mt-2 text-sm leading-6 text-red-900">
-                A fully implemented account deletion process may remove your
-                profile and associated financial records. Review your
-                application's data-retention policy and export any information
-                you need before proceeding.
+              <p className="mt-2 text-sm leading-6 text-rose-900">
+                A fully implemented deletion process may permanently
+                remove your profile and associated financial information.
+                Some records may need to be retained under applicable
+                legal or data-retention requirements.
               </p>
             </div>
           </div>
         </section>
 
-        {/* Information */}
+        {/* Before Deletion */}
         <section className="mb-6 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
-          <h2 className="font-bold">Before deleting your account</h2>
+          <h2 className="font-bold text-slate-900">
+            Before deleting your account
+          </h2>
 
-          <ul className="mt-4 space-y-3 text-sm leading-6 text-slate-600">
-            <li className="flex items-start gap-3">
-              <CheckCircle2
-                size={18}
-                className="mt-1 shrink-0 text-blue-700"
-              />
-              Export any transaction or report data you want to keep.
-            </li>
+          <div className="mt-5 space-y-5">
+            <InfoRow
+              icon={<FileText size={20} />}
+              title="Export your financial records"
+              description="Download any transaction history, budgets or reports you want to keep."
+            />
 
-            <li className="flex items-start gap-3">
-              <CheckCircle2
-                size={18}
-                className="mt-1 shrink-0 text-blue-700"
-              />
-              Check whether shared expenses or other users depend on your
-              account.
-            </li>
+            <InfoRow
+              icon={<CheckCircle2 size={20} />}
+              title="Review shared expenses"
+              description="Check whether other users or shared financial records depend on your account."
+            />
 
-            <li className="flex items-start gap-3">
-              <LockKeyhole
-                size={18}
-                className="mt-1 shrink-0 text-blue-700"
-              />
-              A real deletion request should require authenticated
-              server-side verification.
-            </li>
-          </ul>
+            <InfoRow
+              icon={<LockKeyhole size={20} />}
+              title="Verify your identity"
+              description="A real deletion request must be authenticated and verified by the server."
+            />
+          </div>
 
           <button
             type="button"
             onClick={() => navigate("/reports")}
-            className="mt-5 rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-semibold text-slate-700 transition hover:bg-slate-50"
+            className="mt-6 rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-semibold text-slate-700 transition hover:border-violet-200 hover:bg-violet-50 hover:text-violet-700"
           >
-            Go to Reports
+            View Reports
           </button>
         </section>
 
-        {/* Deletion request form */}
+        {/* Deletion Form */}
         <form
           onSubmit={handleContinue}
           className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-7"
         >
-          <h2 className="text-lg font-bold">Deletion request</h2>
+          <h2 className="text-lg font-bold text-slate-900">
+            Deletion Request
+          </h2>
 
           <p className="mt-1 text-sm text-slate-500">
-            Confirm your details and review the final warning.
+            Confirm your details before reviewing the final warning.
           </p>
 
-          <div className="mt-5">
+          {/* Email */}
+          <div className="mt-6">
             <label
               htmlFor="delete-email"
               className="mb-2 block text-sm font-semibold text-slate-700"
@@ -241,17 +224,21 @@ export default function DeleteAccount() {
               maxLength={254}
               autoComplete="email"
               value={email}
-              onChange={(event) => setEmail(event.target.value)}
+              onChange={(event) => {
+                setEmail(event.target.value);
+                setStatus(null);
+              }}
               placeholder="Enter your account email"
-              className="w-full rounded-xl border border-slate-200 px-4 py-3 text-sm outline-none transition focus:border-red-500 focus:ring-4 focus:ring-red-50"
+              className="w-full rounded-xl border border-slate-200 px-4 py-3 text-sm outline-none transition placeholder:text-slate-400 focus:border-violet-400 focus:ring-4 focus:ring-violet-50"
             />
 
             <p className="mt-2 text-xs leading-5 text-slate-400">
-              This field is for confirmation in the interface. It does not
-              verify your identity by itself.
+              Entering an email address does not independently verify
+              your identity.
             </p>
           </div>
 
+          {/* Reason */}
           <div className="mt-5">
             <label
               htmlFor="delete-reason"
@@ -264,8 +251,11 @@ export default function DeleteAccount() {
               id="delete-reason"
               required
               value={reason}
-              onChange={(event) => setReason(event.target.value)}
-              className="w-full rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm outline-none focus:border-red-500 focus:ring-4 focus:ring-red-50"
+              onChange={(event) => {
+                setReason(event.target.value);
+                setStatus(null);
+              }}
+              className="w-full rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm outline-none transition focus:border-violet-400 focus:ring-4 focus:ring-violet-50"
             >
               <option value="">Select a reason</option>
 
@@ -277,22 +267,26 @@ export default function DeleteAccount() {
             </select>
           </div>
 
-          <label className="mt-5 flex cursor-pointer items-start gap-3 rounded-xl border border-red-100 bg-red-50/50 p-4">
+          {/* Acknowledgement */}
+          <label className="mt-6 flex cursor-pointer items-start gap-3 rounded-xl border border-rose-100 bg-rose-50/50 p-4">
             <input
               type="checkbox"
               checked={acknowledged}
-              onChange={(event) => setAcknowledged(event.target.checked)}
-              className="mt-1 h-4 w-4 accent-red-700"
+              onChange={(event) => {
+                setAcknowledged(event.target.checked);
+                setStatus(null);
+              }}
+              className="mt-1 h-4 w-4 shrink-0 accent-rose-600"
             />
 
             <span className="text-sm leading-6 text-slate-700">
-              I understand that permanent deletion may remove my account and
-              associated data, subject to the application's data-retention
-              policy.
+              I understand that permanent deletion may remove my account
+              and associated information, subject to the application's
+              data-retention policy.
             </span>
           </label>
 
-          {/* Form actions */}
+          {/* Actions */}
           <div className="mt-6 flex flex-col-reverse gap-3 sm:flex-row sm:justify-between">
             <button
               type="button"
@@ -304,37 +298,52 @@ export default function DeleteAccount() {
 
             <button
               type="submit"
-              className="inline-flex items-center justify-center gap-2 rounded-xl bg-red-600 px-5 py-3 text-sm font-semibold text-white transition hover:bg-red-700 focus:outline-none focus:ring-4 focus:ring-red-100"
+              className="inline-flex items-center justify-center gap-2 rounded-xl bg-rose-600 px-5 py-3 text-sm font-semibold text-white transition hover:bg-rose-700 focus:outline-none focus:ring-4 focus:ring-rose-100"
             >
               <Trash2 size={17} />
-              Continue to confirmation
+              Continue to Confirmation
             </button>
           </div>
         </form>
+
+        {/* Backend Notice */}
+        <div className="mt-5 flex items-start gap-3 rounded-xl border border-blue-100 bg-blue-50 p-4">
+          <Info size={19} className="mt-0.5 shrink-0 text-blue-700" />
+
+          <p className="text-xs leading-5 text-blue-900">
+            Permanent account deletion is not yet connected to the
+            backend. Your account remains active until a verified
+            server-side deletion process is implemented.
+          </p>
+        </div>
       </div>
 
-      {/* Final confirmation dialog */}
+      {/* Final Confirmation Dialog */}
       {showConfirm && (
         <div
           className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-sm"
-          onClick={() => !busy && setShowConfirm(false)}
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget) {
+              closeDialog();
+            }
+          }}
         >
           <section
             role="dialog"
             aria-modal="true"
             aria-labelledby="delete-confirm-title"
-            className="w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl"
-            onClick={(event) => event.stopPropagation()}
+            aria-describedby="delete-confirm-description"
+            className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-6 shadow-2xl"
           >
-            <div className="mb-4 flex items-start justify-between">
-              <div className="rounded-xl bg-red-50 p-3 text-red-700">
-                <Trash2 size={24} />
+            <div className="mb-5 flex items-start justify-between">
+              <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-rose-50 text-rose-700">
+                <Trash2 size={23} />
               </div>
 
               <button
                 type="button"
                 disabled={busy}
-                onClick={() => setShowConfirm(false)}
+                onClick={closeDialog}
                 aria-label="Close confirmation"
                 className="rounded-lg p-2 text-slate-400 transition hover:bg-slate-100 disabled:opacity-50"
               >
@@ -344,42 +353,65 @@ export default function DeleteAccount() {
 
             <h2
               id="delete-confirm-title"
-              className="text-xl font-bold"
+              className="text-xl font-bold text-slate-900"
             >
               Are you absolutely sure?
             </h2>
 
-            <p className="mt-2 break-words text-sm leading-6 text-slate-500">
-              Account: {email}
+            <p
+              id="delete-confirm-description"
+              className="mt-3 break-words text-sm leading-6 text-slate-500"
+            >
+              Account email: <strong>{email}</strong>
             </p>
 
-            <p className="mt-3 text-sm leading-6 text-red-700">
-              Permanent deletion is not connected yet. Confirming here will
-              not delete your account.
-            </p>
+            <div className="mt-4 rounded-xl border border-rose-100 bg-rose-50 p-4">
+              <p className="text-sm leading-6 text-rose-800">
+                Permanent deletion is not connected yet. Confirming
+                this step will not delete your account or submit a
+                deletion request.
+              </p>
+            </div>
 
             <div className="mt-6 flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
               <button
                 type="button"
                 disabled={busy}
-                onClick={() => setShowConfirm(false)}
+                onClick={closeDialog}
                 className="rounded-xl border border-slate-200 px-4 py-3 text-sm font-semibold text-slate-700 transition hover:bg-slate-50 disabled:opacity-50"
               >
-                Go back
+                Go Back
               </button>
 
               <button
                 type="button"
                 disabled={busy}
                 onClick={handleDeleteRequest}
-                className="rounded-xl bg-red-600 px-4 py-3 text-sm font-semibold text-white transition hover:bg-red-700 disabled:cursor-not-allowed disabled:opacity-50"
+                className="rounded-xl bg-rose-600 px-4 py-3 text-sm font-semibold text-white transition hover:bg-rose-700 disabled:cursor-not-allowed disabled:opacity-50"
               >
-                {busy ? "Processing..." : "Confirm request"}
+                {busy ? "Processing..." : "Acknowledge"}
               </button>
             </div>
           </section>
         </div>
       )}
     </main>
+  );
+}
+
+function InfoRow({ icon, title, description }) {
+  return (
+    <div className="flex items-start gap-3">
+      <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-violet-50 text-violet-700">
+        {icon}
+      </div>
+
+      <div>
+        <h3 className="font-semibold text-slate-800">{title}</h3>
+        <p className="mt-1 text-sm leading-6 text-slate-500">
+          {description}
+        </p>
+      </div>
+    </div>
   );
 }

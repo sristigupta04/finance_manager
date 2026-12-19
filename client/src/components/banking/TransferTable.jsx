@@ -13,12 +13,15 @@ import {
   RefreshCw,
   Wallet,
   X,
+  ArrowUpDown as TransferIcon,
+  ArrowRight,
+  CheckCircle2,
 } from "lucide-react";
 
 const STATUS_STYLES = {
   completed: "bg-emerald-50 text-emerald-700 ring-emerald-600/20",
   pending: "bg-amber-50 text-amber-700 ring-amber-600/20",
-  failed: "bg-red-50 text-red-700 ring-red-600/20",
+  failed: "bg-rose-50 text-rose-700 ring-rose-600/20",
   cancelled: "bg-slate-100 text-slate-600 ring-slate-500/20",
 };
 
@@ -28,8 +31,9 @@ const getDateValue = (date) => {
   if (!date) return 0;
 
   const value = String(date);
-  const parsed = /^\d{4}-\d{2}-\d{2}$/.test(value)
-    ? new Date(`${value}T00:00:00`)
+  const match = value.match(/^(\d{4})-(\d{2})-(\d{2})(?:T00:00:00(?:\.000)?Z?)?$/);
+  const parsed = match
+    ? new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]))
     : new Date(date);
 
   return Number.isNaN(parsed.getTime()) ? 0 : parsed.getTime();
@@ -72,8 +76,9 @@ const formatDate = (date) => {
   if (!date) return "—";
 
   const value = String(date);
-  const parsed = /^\d{4}-\d{2}-\d{2}$/.test(value)
-    ? new Date(`${value}T00:00:00`)
+  const match = value.match(/^(\d{4})-(\d{2})-(\d{2})(?:T00:00:00(?:\.000)?Z?)?$/);
+  const parsed = match
+    ? new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]))
     : new Date(date);
 
   if (Number.isNaN(parsed.getTime())) return "—";
@@ -273,9 +278,9 @@ export default function TransferTable({
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         <SummaryCard
           title="Matching Transfers"
-          value={filteredTransfers.length}
+          value={filteredTransfers.length.toLocaleString("en-IN")}
           icon={ArrowLeftRight}
-          iconStyles="bg-blue-50 text-blue-700"
+          iconStyles="bg-violet-50 text-violet-700"
           subtitle="Transfers matching current filters"
         />
 
@@ -288,17 +293,23 @@ export default function TransferTable({
         />
       </div>
 
-      {/* Table container */}
-      <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+      {/* Main container */}
+      <section className="overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-[0_4px_24px_rgba(15,23,42,0.04)]">
         {/* Header */}
-        <div className="flex flex-col gap-3 border-b border-slate-100 p-5 sm:flex-row sm:items-center sm:justify-between sm:px-6">
-          <div>
-            <h2 className="text-lg font-bold text-slate-900">
-              Transfer History
-            </h2>
-            <p className="mt-1 text-sm text-slate-500">
-              Search and review transfers between your accounts.
-            </p>
+        <div className="flex flex-col gap-4 border-b border-slate-100 p-5 sm:flex-row sm:items-center sm:justify-between sm:px-6">
+          <div className="flex items-center gap-3">
+            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-violet-50 text-violet-700">
+              <ArrowLeftRight size={21} />
+            </div>
+
+            <div>
+              <h2 className="text-lg font-bold tracking-tight text-slate-900">
+                Transfer History
+              </h2>
+              <p className="mt-1 text-sm text-slate-500">
+                Review and track transfers between your accounts.
+              </p>
+            </div>
           </div>
 
           {onRefresh && (
@@ -306,7 +317,7 @@ export default function TransferTable({
               type="button"
               onClick={onRefresh}
               disabled={loading}
-              className="inline-flex items-center justify-center gap-2 rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-semibold text-slate-700 transition hover:bg-slate-50 disabled:opacity-50"
+              className="inline-flex items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 transition hover:border-violet-200 hover:bg-violet-50 hover:text-violet-700 disabled:cursor-not-allowed disabled:opacity-50"
             >
               <RefreshCw
                 size={16}
@@ -334,7 +345,7 @@ export default function TransferTable({
                 }
                 placeholder="Search account, reference, method..."
                 aria-label="Search transfers"
-                className="w-full rounded-xl border border-slate-200 bg-white py-3 pl-10 pr-4 text-sm outline-none transition placeholder:text-slate-400 focus:border-blue-500 focus:ring-4 focus:ring-blue-500/10"
+                className="w-full rounded-xl border border-slate-200 bg-white py-3 pl-10 pr-4 text-sm outline-none transition placeholder:text-slate-400 focus:border-violet-500 focus:ring-4 focus:ring-violet-500/10"
               />
             </div>
 
@@ -350,7 +361,7 @@ export default function TransferTable({
                   updateFilter(setStatusFilter, event.target.value)
                 }
                 aria-label="Filter by status"
-                className="w-full appearance-none rounded-xl border border-slate-200 bg-white py-3 pl-10 pr-9 text-sm outline-none focus:border-blue-500"
+                className="w-full appearance-none rounded-xl border border-slate-200 bg-white py-3 pl-10 pr-9 text-sm outline-none transition focus:border-violet-500 focus:ring-4 focus:ring-violet-500/10"
               >
                 <option value="All">All statuses</option>
                 <option value="Completed">Completed</option>
@@ -377,7 +388,7 @@ export default function TransferTable({
                   updateFilter(setMethodFilter, event.target.value)
                 }
                 aria-label="Filter by transfer method"
-                className="w-full appearance-none rounded-xl border border-slate-200 bg-white py-3 pl-10 pr-9 text-sm outline-none focus:border-blue-500"
+                className="w-full appearance-none rounded-xl border border-slate-200 bg-white py-3 pl-10 pr-9 text-sm outline-none transition focus:border-violet-500 focus:ring-4 focus:ring-violet-500/10"
               >
                 <option value="All">All methods</option>
                 {methods.map((method) => (
@@ -408,7 +419,7 @@ export default function TransferTable({
                 onChange={(event) =>
                   updateFilter(setDateFrom, event.target.value)
                 }
-                className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm outline-none focus:border-blue-500"
+                className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm outline-none transition focus:border-violet-500 focus:ring-4 focus:ring-violet-500/10"
               />
             </div>
 
@@ -425,7 +436,7 @@ export default function TransferTable({
                 onChange={(event) =>
                   updateFilter(setDateTo, event.target.value)
                 }
-                className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm outline-none focus:border-blue-500"
+                className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm outline-none transition focus:border-violet-500 focus:ring-4 focus:ring-violet-500/10"
               />
             </div>
 
@@ -439,7 +450,7 @@ export default function TransferTable({
                 onChange={(event) =>
                   updateFilter(setSortOrder, event.target.value)
                 }
-                className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm outline-none focus:border-blue-500"
+                className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm outline-none transition focus:border-violet-500 focus:ring-4 focus:ring-violet-500/10"
               >
                 <option value="newest">Newest first</option>
                 <option value="oldest">Oldest first</option>
@@ -450,11 +461,16 @@ export default function TransferTable({
           </div>
 
           {hasFilters && (
-            <div className="flex justify-end">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <p className="text-xs text-slate-500">
+                {filteredTransfers.length} matching result
+                {filteredTransfers.length !== 1 ? "s" : ""}
+              </p>
+
               <button
                 type="button"
                 onClick={resetFilters}
-                className="inline-flex items-center gap-1.5 text-sm font-semibold text-blue-700 hover:text-blue-900"
+                className="inline-flex items-center gap-1.5 text-sm font-semibold text-violet-700 transition hover:text-violet-900"
               >
                 <X size={15} />
                 Clear filters
@@ -466,14 +482,14 @@ export default function TransferTable({
         {/* Loading */}
         {loading ? (
           <div className="flex flex-col items-center justify-center gap-3 py-16">
-            <div className="h-8 w-8 animate-spin rounded-full border-2 border-blue-100 border-t-blue-700" />
-            <p className="text-sm text-slate-500">
+            <div className="h-9 w-9 animate-spin rounded-full border-[3px] border-violet-100 border-t-violet-700" />
+            <p className="text-sm font-medium text-slate-500">
               Loading transfers...
             </p>
           </div>
         ) : paginatedTransfers.length === 0 ? (
           <div className="flex flex-col items-center justify-center px-5 py-16 text-center">
-            <div className="flex h-16 w-16 items-center justify-center rounded-2xl bg-slate-100 text-slate-400">
+            <div className="flex h-16 w-16 items-center justify-center rounded-2xl bg-violet-50 text-violet-400">
               <ArrowLeftRight size={29} />
             </div>
 
@@ -491,7 +507,7 @@ export default function TransferTable({
               <button
                 type="button"
                 onClick={resetFilters}
-                className="mt-4 rounded-xl bg-blue-700 px-4 py-2.5 text-sm font-semibold text-white hover:bg-blue-800"
+                className="mt-4 rounded-xl bg-violet-700 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-violet-800"
               >
                 Clear filters
               </button>
@@ -501,17 +517,17 @@ export default function TransferTable({
           <>
             {/* Desktop table */}
             <div className="hidden overflow-x-auto lg:block">
-              <table className="w-full min-w-[900px] text-left">
+              <table className="w-full min-w-[950px] text-left">
                 <thead>
-                  <tr className="border-b border-slate-100 bg-white text-xs uppercase tracking-wide text-slate-500">
-                    <th className="px-6 py-4 font-semibold">Transfer</th>
-                    <th className="px-6 py-4 font-semibold">From account</th>
-                    <th className="px-6 py-4 font-semibold">To account</th>
-                    <th className="px-6 py-4 font-semibold">Method</th>
-                    <th className="px-6 py-4 font-semibold">Date</th>
-                    <th className="px-6 py-4 font-semibold">Amount</th>
-                    <th className="px-6 py-4 font-semibold">Status</th>
-                    <th className="px-6 py-4 text-right font-semibold">Action</th>
+                  <tr className="border-b border-slate-100 bg-slate-50/70 text-[11px] uppercase tracking-wider text-slate-500">
+                    <th className="px-6 py-4 font-bold">Transfer</th>
+                    <th className="px-6 py-4 font-bold">From account</th>
+                    <th className="px-6 py-4 font-bold">To account</th>
+                    <th className="px-6 py-4 font-bold">Method</th>
+                    <th className="px-6 py-4 font-bold">Date</th>
+                    <th className="px-6 py-4 font-bold">Amount</th>
+                    <th className="px-6 py-4 font-bold">Status</th>
+                    <th className="px-6 py-4 text-right font-bold">Action</th>
                   </tr>
                 </thead>
 
@@ -553,7 +569,7 @@ export default function TransferTable({
                     setPageSize(Number(event.target.value));
                     setPage(1);
                   }}
-                  className="rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-sm text-slate-700 outline-none focus:border-blue-500"
+                  className="rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-sm text-slate-700 outline-none focus:border-violet-500"
                 >
                   <option value={5}>5</option>
                   <option value={10}>10</option>
@@ -563,9 +579,7 @@ export default function TransferTable({
 
                 <span>
                   Showing{" "}
-                  {filteredTransfers.length === 0
-                    ? 0
-                    : (currentPage - 1) * pageSize + 1}
+                  {(currentPage - 1) * pageSize + 1}
                   {"–"}
                   {Math.min(
                     currentPage * pageSize,
@@ -582,7 +596,7 @@ export default function TransferTable({
                     setPage((current) => Math.max(1, current - 1))
                   }
                   disabled={currentPage === 1}
-                  className="rounded-lg border border-slate-200 px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40"
+                  className="rounded-lg border border-slate-200 px-3 py-2 text-sm font-medium text-slate-700 transition hover:border-violet-200 hover:bg-violet-50 hover:text-violet-700 disabled:cursor-not-allowed disabled:opacity-40"
                 >
                   Previous
                 </button>
@@ -599,7 +613,7 @@ export default function TransferTable({
                     )
                   }
                   disabled={currentPage === totalPages}
-                  className="rounded-lg border border-slate-200 px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40"
+                  className="rounded-lg border border-slate-200 px-3 py-2 text-sm font-medium text-slate-700 transition hover:border-violet-200 hover:bg-violet-50 hover:text-violet-700 disabled:cursor-not-allowed disabled:opacity-40"
                 >
                   Next
                 </button>
@@ -620,17 +634,23 @@ function SummaryCard({
   iconStyles,
 }) {
   return (
-    <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+    <div className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-[0_4px_24px_rgba(15,23,42,0.04)] transition hover:shadow-md">
       <div className="flex items-center justify-between gap-3">
         <div className="min-w-0">
-          <p className="text-sm font-medium text-slate-500">{title}</p>
-          <p className="mt-2 break-words text-2xl font-bold text-slate-900">
+          <p className="text-sm font-medium text-slate-500">
+            {title}
+          </p>
+
+          <p className="mt-2 break-words text-2xl font-bold tracking-tight text-slate-900">
             {value}
           </p>
-          <p className="mt-1 text-xs text-slate-500">{subtitle}</p>
+
+          <p className="mt-1 text-xs text-slate-500">
+            {subtitle}
+          </p>
         </div>
 
-        <div className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl ${iconStyles}`}>
+        <div className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-xl ${iconStyles}`}>
           <Icon size={22} />
         </div>
       </div>
@@ -649,12 +669,13 @@ function TransferRow({
   const date = getTransferDate(transfer);
 
   return (
-    <tr className="transition hover:bg-slate-50/70">
+    <tr className="transition hover:bg-violet-50/30">
       <td className="px-6 py-4">
         <div className="flex items-center gap-3">
-          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-blue-50 text-blue-700">
+          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-violet-50 text-violet-700">
             <ArrowLeftRight size={18} />
           </div>
+
           <div>
             <p className="text-sm font-semibold text-slate-900">
               Transfer
@@ -668,7 +689,7 @@ function TransferRow({
 
       <td className="px-6 py-4">
         <div className="flex items-center gap-2.5">
-          <ArrowUpRight size={17} className="shrink-0 text-rose-500" />
+          <ArrowUpRight size={16} className="shrink-0 text-rose-500" />
           <span className="max-w-[160px] truncate text-sm font-medium text-slate-700">
             {getAccountName(transfer, "from")}
           </span>
@@ -677,7 +698,7 @@ function TransferRow({
 
       <td className="px-6 py-4">
         <div className="flex items-center gap-2.5">
-          <ArrowDownLeft size={17} className="shrink-0 text-emerald-600" />
+          <ArrowDownLeft size={16} className="shrink-0 text-emerald-600" />
           <span className="max-w-[160px] truncate text-sm font-medium text-slate-700">
             {getAccountName(transfer, "to")}
           </span>
@@ -685,7 +706,7 @@ function TransferRow({
       </td>
 
       <td className="px-6 py-4">
-        <span className="rounded-lg bg-slate-100 px-2.5 py-1.5 text-xs font-medium text-slate-600">
+        <span className="inline-flex rounded-lg bg-slate-100 px-2.5 py-1.5 text-xs font-semibold text-slate-600">
           {method}
         </span>
       </td>
@@ -708,7 +729,7 @@ function TransferRow({
           onClick={() => onView?.(transfer)}
           disabled={!onView}
           title="View transfer"
-          className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-700 transition hover:border-blue-200 hover:bg-blue-50 hover:text-blue-700 disabled:cursor-default disabled:opacity-50"
+          className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 transition hover:border-violet-200 hover:bg-violet-50 hover:text-violet-700 disabled:cursor-default disabled:opacity-50"
         >
           <Eye size={15} />
           View
@@ -729,10 +750,10 @@ function TransferMobileCard({
   const method = getMethod(transfer);
 
   return (
-    <article className="rounded-xl border border-slate-200 p-4">
+    <article className="rounded-xl border border-slate-200 bg-white p-4 transition hover:border-violet-200">
       <div className="flex items-start justify-between gap-3">
         <div className="flex min-w-0 items-center gap-3">
-          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-blue-50 text-blue-700">
+          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-violet-50 text-violet-700">
             <ArrowLeftRight size={19} />
           </div>
 
@@ -751,30 +772,32 @@ function TransferMobileCard({
 
       <div className="my-4 space-y-3 rounded-xl bg-slate-50 p-3">
         <div className="flex items-center justify-between gap-3">
-          <span className="flex items-center gap-2 text-xs text-slate-500">
+          <span className="flex items-center gap-2 text-xs font-medium text-slate-500">
             <ArrowUpRight size={15} className="text-rose-500" />
             From
           </span>
-          <span className="max-w-[65%] truncate text-right text-sm font-medium text-slate-800">
+
+          <span className="max-w-[65%] truncate text-right text-sm font-semibold text-slate-800">
             {getAccountName(transfer, "from")}
           </span>
         </div>
 
         <div className="flex items-center justify-between gap-3">
-          <span className="flex items-center gap-2 text-xs text-slate-500">
+          <span className="flex items-center gap-2 text-xs font-medium text-slate-500">
             <ArrowDownLeft size={15} className="text-emerald-600" />
             To
           </span>
-          <span className="max-w-[65%] truncate text-right text-sm font-medium text-slate-800">
+
+          <span className="max-w-[65%] truncate text-right text-sm font-semibold text-slate-800">
             {getAccountName(transfer, "to")}
           </span>
         </div>
       </div>
 
       <div className="flex items-center justify-between gap-3">
-        <div>
+        <div className="min-w-0">
           <p className="text-xs text-slate-500">Transfer amount</p>
-          <p className="mt-1 text-lg font-bold text-slate-900">
+          <p className="mt-1 break-words text-lg font-bold text-slate-900">
             {formatCurrency(transfer.amount, transfer.currency || "INR")}
           </p>
         </div>
@@ -783,7 +806,7 @@ function TransferMobileCard({
           type="button"
           onClick={() => onView?.(transfer)}
           disabled={!onView}
-          className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-blue-50 hover:text-blue-700 disabled:opacity-50"
+          className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 transition hover:border-violet-200 hover:bg-violet-50 hover:text-violet-700 disabled:opacity-50"
         >
           <Eye size={15} />
           View details

@@ -1,9 +1,11 @@
+
 import {
   ArrowDownRight,
   ArrowUpRight,
   Wallet,
   PiggyBank,
   TrendingUp,
+  TrendingDown,
 } from "lucide-react";
 
 const currency = (amount) =>
@@ -11,68 +13,86 @@ const currency = (amount) =>
     style: "currency",
     currency: "INR",
     maximumFractionDigits: 0,
-  }).format(Number(amount) || 0);
+  }).format(Number.isFinite(Number(amount)) ? Number(amount) : 0);
+
+const getValidNumber = (value) => {
+  const number = Number(value);
+  return Number.isFinite(number) ? number : 0;
+};
 
 function SummaryCard({
   title,
   value,
   description,
   icon: Icon,
-  tone,
+  tone = "violet",
 }) {
-  // Design token colors based on tone
-  const toneColors = {
+  const toneStyles = {
     income: {
-      bg: "rgba(34, 197, 139, 0.15)",
-      text: "var(--color-income)",
-      ring: "rgba(34, 197, 139, 0.3)",
+      icon: "bg-emerald-50 text-emerald-600 ring-emerald-100",
+      accent: "bg-emerald-500",
+      value: "text-emerald-700",
     },
     expense: {
-      bg: "rgba(241, 108, 117, 0.15)",
-      text: "var(--color-expenses)",
-      ring: "rgba(248, 113, 113, 0.3)",
+      icon: "bg-rose-50 text-rose-600 ring-rose-100",
+      accent: "bg-rose-500",
+      value: "text-slate-900",
     },
     balance: {
-      bg: "var(--color-card)",
-      text: "var(--color-on-card)",
-      ring: "rgba(255, 255, 255, 0.2)",
+      icon: "bg-violet-50 text-violet-600 ring-violet-100",
+      accent: "bg-violet-500",
+      value: "text-slate-900",
     },
     savings: {
-      bg: "rgba(34, 197, 139, 0.15)",
-      text: "var(--color-income)",
-      ring: "rgba(34, 197, 139, 0.3)",
+      icon: "bg-amber-50 text-amber-600 ring-amber-100",
+      accent: "bg-amber-500",
+      value: "text-slate-900",
+    },
+    negative: {
+      icon: "bg-rose-50 text-rose-600 ring-rose-100",
+      accent: "bg-rose-500",
+      value: "text-rose-600",
     },
   };
 
-  const colors = toneColors[tone] || toneColors.balance;
+  const colors = toneStyles[tone] || toneStyles.balance;
 
   return (
-    <article
-      className={`group min-w-0 rounded-2xl border border-[var(--color-border-light)]/10 bg-[var(--color-card)] p-5 shadow-sm transition-all duration-200 hover:-translate-y-1 hover:border-[var(--color-border-light)]/20 hover:shadow-sm sm:p-6`}
-    >
+    <article className="group relative min-w-0 overflow-hidden rounded-2xl border border-slate-200/80 bg-white p-5 shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:border-violet-200 hover:shadow-md sm:p-5">
+      {/* Accent */}
+      <div
+        className={`absolute left-0 right-0 top-0 h-[3px] ${colors.accent}`}
+      />
+
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0 flex-1">
-          <p className="text-sm font-medium text-[var(--color-on-card-subtle)]">
+          <p className="text-sm font-semibold text-slate-500">
             {title}
           </p>
 
-          <p className="mt-3 break-words text-2xl font-bold tracking-tight text-[var(--color-on-card)] sm:text-3xl">
+          <p
+            className={`mt-3 break-words text-2xl font-extrabold tracking-tight tabular-nums sm:text-[26px] ${colors.value}`}
+          >
             {value}
           </p>
         </div>
 
         <div
-          className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl ring-1 transition-transform duration-200 group-hover:scale-105 ${
-            colors.ring
-          }`}
+          className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl ring-1 transition-transform duration-200 group-hover:scale-105 ${colors.icon}`}
         >
-          <Icon size={21} />
+          <Icon size={21} strokeWidth={1.9} />
         </div>
       </div>
 
-      <p className="mt-4 text-xs leading-5 text-[var(--color-on-card-subtle)]">
-        {description}
-      </p>
+      <div className="mt-5 flex items-start gap-2 border-t border-slate-100 pt-3.5">
+        <span
+          className={`mt-1 h-1.5 w-1.5 shrink-0 rounded-full ${colors.accent}`}
+        />
+
+        <p className="min-w-0 text-xs leading-5 text-slate-500">
+          {description}
+        </p>
+      </div>
     </article>
   );
 }
@@ -83,10 +103,10 @@ export default function SnapshotCards({
   balance = 0,
   savingsRate = 0,
 }) {
-  const safeIncome = Number(income) || 0;
-  const safeExpense = Number(expense) || 0;
-  const safeBalance = Number(balance) || 0;
-  const safeSavingsRate = Number(savingsRate) || 0;
+  const safeIncome = getValidNumber(income);
+  const safeExpense = getValidNumber(expense);
+  const safeBalance = getValidNumber(balance);
+  const safeSavingsRate = getValidNumber(savingsRate);
 
   const positiveBalance = safeBalance >= 0;
 
@@ -97,15 +117,26 @@ export default function SnapshotCards({
         : "Your expenses exceed your recorded income this month."
       : "Add income transactions to calculate your savings rate.";
 
-  // Determine savings tone based on savings rate
-  let savingsTone = "balance";
-  if (safeIncome <= 0) savingsTone = "savings";
-  else if (safeSavingsRate >= 20) savingsTone = "income";
-  else if (safeSavingsRate >= 0) savingsTone = "savings";
-  else savingsTone = "expense";
+  let savingsTone = "savings";
+
+  if (safeIncome > 0 && safeSavingsRate >= 20) {
+    savingsTone = "income";
+  } else if (safeSavingsRate < 0) {
+    savingsTone = "negative";
+  }
+
+  const SavingsIcon =
+    safeSavingsRate >= 20
+      ? TrendingUp
+      : safeSavingsRate < 0
+        ? TrendingDown
+        : PiggyBank;
 
   return (
-    <div className="grid min-w-0 grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+    <section
+      aria-label="Monthly financial summary"
+      className="grid min-w-0 grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4"
+    >
       <SummaryCard
         title="Total Income"
         value={currency(safeIncome)}
@@ -131,16 +162,16 @@ export default function SnapshotCards({
             : "Expenses are higher than income this month"
         }
         icon={Wallet}
-        tone={positiveBalance ? "balance" : "expense"}
+        tone={positiveBalance ? "balance" : "negative"}
       />
 
       <SummaryCard
         title="Savings Rate"
         value={`${safeSavingsRate.toFixed(1)}%`}
         description={savingsDescription}
-        icon={safeSavingsRate >= 20 ? TrendingUp : PiggyBank}
+        icon={SavingsIcon}
         tone={savingsTone}
       />
-    </div>
+    </section>
   );
 }

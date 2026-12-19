@@ -1,5 +1,5 @@
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import {
   ArrowLeft,
@@ -8,9 +8,10 @@ import {
   AlertCircle,
   CheckCircle2,
   ShieldCheck,
+  LoaderCircle,
 } from "lucide-react";
 
-const STORAGE_KEY = "expenseTrackerBankAccounts";
+import useBankAccount from "../../hooks/useBankAccount";
 
 const initialForm = {
   accountName: "",
@@ -24,77 +25,129 @@ const initialForm = {
 };
 
 const inputClass =
-  "w-full rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm text-slate-800 outline-none transition focus:border-blue-500 focus:ring-2 focus:ring-blue-100";
+  "w-full rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm text-slate-800 outline-none transition placeholder:text-slate-400 focus:border-violet-500 focus:ring-4 focus:ring-violet-500/10 disabled:cursor-not-allowed disabled:bg-slate-50";
 
-function readAccounts() {
-  try {
-    const data = JSON.parse(localStorage.getItem(STORAGE_KEY) || "[]");
-    return Array.isArray(data) ? data : [];
-  } catch {
-    return [];
-  }
-}
+const getAccountId = (account) =>
+  account?._id ?? account?.id ?? "";
 
-function normalizeAccount(account) {
-  return {
-    ...account,
-    accountName: account.accountName || account.name || "",
-    bankName: account.bankName || "",
-    accountType: account.accountType || account.type || "Savings",
-    accountNumber: String(
-      account.accountNumber || account.lastFour || ""
-    ),
-    openingBalance:
-      account.openingBalance ??
-      account.balance ??
-      account.currentBalance ??
-      0,
-    currency: account.currency || "INR",
-    status: account.status || "Active",
-    notes: account.notes || "",
-  };
-}
+const normalizeAccount = (account) => ({
+  accountName: account?.accountName || account?.name || "",
+  bankName: account?.bankName || "",
+  accountType:
+    account?.accountType || account?.type || "Savings",
+  accountNumber: String(
+    account?.accountNumber ||
+      account?.lastFour ||
+      account?.lastFourDigits ||
+      ""
+  ).slice(-4),
+  openingBalance:
+    account?.openingBalance ??
+    account?.balance ??
+    account?.currentBalance ??
+    0,
+  currency: account?.currency || "INR",
+  status: account?.status || "Active",
+  notes: account?.notes || "",
+});
+
+const getErrorMessage = (error) =>
+  error?.response?.data?.message ||
+  error?.message ||
+  "Something went wrong. Please try again.";
+
+const formatAmount = (value) => {
+  const amount = Number(value);
+
+  return Number.isFinite(amount)
+    ? amount.toFixed(2)
+    : "0.00";
+};
 
 export default function EditBankAccount() {
   const { accountId } = useParams();
   const navigate = useNavigate();
 
+  const {
+    accounts = [],
+    fetchAccounts,
+    updateAccount,
+    loading: hookLoading = false,
+    error: hookError = "",
+    clearError,
+  } = useBankAccount({ autoFetch: false });
+
   const [form, setForm] = useState(initialForm);
-  const [loading, setLoading] = useState(true);
+  const [initialLoading, setInitialLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [fetchError, setFetchError] = useState("");
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
   const [notFound, setNotFound] = useState(false);
+  const [accountLoaded, setAccountLoaded] = useState(false);
 
+  const account = useMemo(
+    () =>
+      accounts.find(
+        (item) =>
+          String(getAccountId(item)) === String(accountId)
+      ),
+    [accounts, accountId]
+  );
+
+  // Fetch the actual account from the backend.
   useEffect(() => {
-    const accounts = readAccounts();
+    let active = true;
 
-    const account = accounts.find(
-      (item) =>
-        String(item.id || item._id) === String(accountId)
-    );
+    const loadAccount = async () => {
+      setInitialLoading(true);
+      setFetchError("");
+      setNotFound(false);
+      setAccountLoaded(false);
+
+      try {
+        await fetchAccounts();
+
+        if (active) {
+          setAccountLoaded(true);
+        }
+      } catch (err) {
+        if (active) {
+          setFetchError(getErrorMessage(err));
+          setAccountLoaded(true);
+        }
+      } finally {
+        if (active) {
+          setInitialLoading(false);
+        }
+      }
+    };
+
+    loadAccount();
+
+    return () => {
+      active = false;
+    };
+  }, [fetchAccounts, accountId]);
+
+  // Populate the form after the backend account list is available.
+  useEffect(() => {
+    if (!accountLoaded || initialLoading) return;
 
     if (!account) {
       setNotFound(true);
-      setLoading(false);
       return;
     }
 
     const normalized = normalizeAccount(account);
 
     setForm({
-      accountName: normalized.accountName,
-      bankName: normalized.bankName,
-      accountType: normalized.accountType,
-      accountNumber: normalized.accountNumber,
+      ...normalized,
       openingBalance: String(normalized.openingBalance),
-      currency: normalized.currency,
-      status: normalized.status,
-      notes: normalized.notes,
     });
 
-    setLoading(false);
-  }, [accountId]);
+    setNotFound(false);
+  }, [account, accountLoaded, initialLoading]);
 
   const handleChange = (event) => {
     const { name, value } = event.target;
@@ -106,19 +159,24 @@ export default function EditBankAccount() {
 
     setError("");
     setSuccess("");
+    setFetchError("");
+
+    if (clearError) clearError();
   };
 
-  const handleSubmit = (event) => {
+  const handleSubmit = async (event) => {
     event.preventDefault();
 
-    if (saving) return;
+    if (saving || !account) return;
 
     setError("");
     setSuccess("");
+    setFetchError("");
 
     const accountName = form.accountName.trim();
     const bankName = form.bankName.trim();
     const accountNumber = form.accountNumber.trim();
+    const notes = form.notes.trim();
 
     if (!accountName || !bankName || !accountNumber) {
       setError("Please fill in all required fields.");
@@ -130,31 +188,28 @@ export default function EditBankAccount() {
       return;
     }
 
-    const openingBalance = Number(form.openingBalance);
-
     if (
       form.openingBalance.trim() === "" ||
-      !Number.isFinite(openingBalance) ||
-      openingBalance < 0
+      !/^\d+(\.\d{1,2})?$/.test(form.openingBalance.trim())
     ) {
-      setError("Enter a valid, non-negative opening balance.");
+      setError("Enter a valid opening balance with up to 2 decimal places.");
       return;
     }
 
-    const accounts = readAccounts();
+    const openingBalance = Number(form.openingBalance);
 
-    const index = accounts.findIndex(
-      (item) =>
-        String(item.id || item._id) === String(accountId)
-    );
-
-    if (index === -1) {
-      setNotFound(true);
+    if (!Number.isFinite(openingBalance) || openingBalance < 0) {
+      setError("Opening balance cannot be negative.");
       return;
     }
 
-    const duplicate = accounts.some((item, accountIndex) => {
-      if (accountIndex === index) return false;
+    const currentId = String(getAccountId(account));
+
+    // Avoid duplicate bank + last-four combinations.
+    const duplicate = accounts.some((item) => {
+      if (String(getAccountId(item)) === currentId) {
+        return false;
+      }
 
       const existing = normalizeAccount(item);
 
@@ -172,59 +227,48 @@ export default function EditBankAccount() {
       return;
     }
 
-    const existingAccount = accounts[index];
-
-    const updatedAccount = {
-      ...existingAccount,
-
-      // New and legacy field compatibility
+    // Do not update currentBalance here.
+    // Opening balance and current balance are different financial values.
+    const payload = {
       accountName,
-      name: accountName,
-
       bankName,
-
       accountType: form.accountType,
-      type: form.accountType,
-
       accountNumber,
-      lastFour: accountNumber,
-
       openingBalance,
-      balance: openingBalance,
-
       currency: form.currency,
       status: form.status,
-      notes: form.notes.trim(),
-
-      updatedAt: new Date().toISOString(),
+      notes,
     };
 
     setSaving(true);
 
     try {
-      accounts[index] = updatedAccount;
-
-      localStorage.setItem(
-        STORAGE_KEY,
-        JSON.stringify(accounts)
-      );
+      await updateAccount(currentId, payload);
 
       setSuccess("Bank account updated successfully.");
 
-      window.setTimeout(() => {
-        navigate(`/bank-accounts/${encodeURIComponent(accountId)}`);
-      }, 700);
-    } catch {
-      setError(
-        "Could not save changes. Browser storage may be full."
+      // Navigate only after the backend update succeeds.
+      navigate(
+        `/bank-accounts/${encodeURIComponent(currentId)}`,
+        {
+          replace: true,
+          state: { message: "Bank account updated successfully." },
+        }
       );
+    } catch (err) {
+      setError(getErrorMessage(err));
+    } finally {
       setSaving(false);
     }
   };
 
-  if (loading) {
+  if (initialLoading || hookLoading && !accountLoaded) {
     return (
-      <div className="flex min-h-[50vh] items-center justify-center">
+      <div className="flex min-h-[55vh] flex-col items-center justify-center gap-3">
+        <LoaderCircle
+          size={30}
+          className="animate-spin text-violet-600"
+        />
         <p className="text-sm font-medium text-slate-500">
           Loading account details...
         </p>
@@ -232,7 +276,39 @@ export default function EditBankAccount() {
     );
   }
 
-  if (notFound) {
+  if (fetchError || hookError) {
+    return (
+      <main className="mx-auto max-w-xl px-5 py-16 text-center">
+        <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-rose-50 text-rose-600">
+          <AlertCircle size={26} />
+        </div>
+
+        <h1 className="mt-5 text-xl font-bold text-slate-900">
+          Unable to load account
+        </h1>
+
+        <p className="mt-2 text-sm text-slate-500">
+          {fetchError || hookError}
+        </p>
+
+        <button
+          type="button"
+          onClick={() => {
+            setFetchError("");
+            if (clearError) clearError();
+            fetchAccounts().catch((err) =>
+              setFetchError(getErrorMessage(err))
+            );
+          }}
+          className="mt-6 rounded-xl bg-violet-600 px-5 py-3 text-sm font-semibold text-white transition hover:bg-violet-700"
+        >
+          Try Again
+        </button>
+      </main>
+    );
+  }
+
+  if (notFound || !account) {
     return (
       <div className="mx-auto max-w-xl px-6 py-16 text-center">
         <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-rose-50 text-rose-600">
@@ -249,7 +325,7 @@ export default function EditBankAccount() {
 
         <Link
           to="/bank-accounts"
-          className="mt-6 inline-flex rounded-xl bg-[#0D21A1] px-5 py-3 text-sm font-semibold text-white transition hover:bg-[#03045E]"
+          className="mt-6 inline-flex rounded-xl bg-violet-600 px-5 py-3 text-sm font-semibold text-white transition hover:bg-violet-700"
         >
           Back to Bank Accounts
         </Link>
@@ -257,34 +333,38 @@ export default function EditBankAccount() {
     );
   }
 
+  const detailUrl = `/bank-accounts/${encodeURIComponent(
+    String(getAccountId(account))
+  )}`;
+
   return (
-    <main className="min-h-screen bg-slate-50 p-4 sm:p-6 lg:p-8">
+    <main className="min-h-screen bg-slate-50/80 p-4 text-slate-900 sm:p-6 lg:p-8">
       <div className="mx-auto max-w-4xl space-y-6">
         <header>
           <Link
-            to={`/bank-accounts/${encodeURIComponent(accountId)}`}
-            className="inline-flex items-center gap-2 text-sm font-medium text-slate-500 transition hover:text-[#0D21A1]"
+            to={detailUrl}
+            className="inline-flex items-center gap-2 text-sm font-medium text-slate-500 transition hover:text-violet-700"
           >
             <ArrowLeft size={17} />
             Back to Account Details
           </Link>
 
           <div className="mt-5 flex items-center gap-4">
-            <div className="rounded-2xl bg-blue-50 p-3.5 text-[#0D21A1]">
+            <div className="rounded-2xl border border-violet-100 bg-violet-50 p-3.5 text-violet-700">
               <Wallet size={26} />
             </div>
 
             <div>
-              <p className="text-sm font-semibold text-[#2563EB]">
+              <p className="text-sm font-semibold text-violet-700">
                 Banking / Bank Accounts
               </p>
 
-              <h1 className="text-2xl font-extrabold text-slate-900 sm:text-3xl">
+              <h1 className="text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl">
                 Edit Bank Account
               </h1>
 
               <p className="mt-1 text-sm text-slate-500">
-                Update your bank account information and preferences.
+                Update your account information and preferences.
               </p>
             </div>
           </div>
@@ -296,7 +376,7 @@ export default function EditBankAccount() {
             className="flex items-start gap-3 rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-700"
           >
             <AlertCircle size={19} className="mt-0.5 shrink-0" />
-            {error}
+            <span>{error}</span>
           </div>
         )}
 
@@ -310,8 +390,8 @@ export default function EditBankAccount() {
           </div>
         )}
 
-        <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-8">
-          <form onSubmit={handleSubmit} className="space-y-7">
+        <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+          <form onSubmit={handleSubmit} className="space-y-7 p-5 sm:p-8">
             <div>
               <SectionHeading
                 title="Account Information"
@@ -328,6 +408,7 @@ export default function EditBankAccount() {
                     maxLength={50}
                     placeholder="e.g. Personal Savings"
                     className={inputClass}
+                    disabled={saving}
                   />
                 </Field>
 
@@ -340,6 +421,7 @@ export default function EditBankAccount() {
                     maxLength={60}
                     placeholder="e.g. SBI"
                     className={inputClass}
+                    disabled={saving}
                   />
                 </Field>
 
@@ -349,6 +431,7 @@ export default function EditBankAccount() {
                     value={form.accountType}
                     onChange={handleChange}
                     className={inputClass}
+                    disabled={saving}
                   >
                     <option value="Savings">Savings</option>
                     <option value="Current">Current</option>
@@ -381,12 +464,13 @@ export default function EditBankAccount() {
                     pattern="[0-9]{4}"
                     placeholder="1234"
                     className={inputClass}
+                    disabled={saving}
                   />
                 </Field>
               </div>
             </div>
 
-            <div className="border-t border-slate-100" />
+            <Divider />
 
             <div>
               <SectionHeading
@@ -405,7 +489,11 @@ export default function EditBankAccount() {
                     onChange={handleChange}
                     placeholder="Enter opening balance"
                     className={inputClass}
+                    disabled={saving}
                   />
+                  <p className="mt-1 text-xs text-slate-400">
+                    This does not directly change your current balance.
+                  </p>
                 </Field>
 
                 <Field label="Currency">
@@ -414,6 +502,7 @@ export default function EditBankAccount() {
                     value={form.currency}
                     onChange={handleChange}
                     className={inputClass}
+                    disabled={saving}
                   >
                     <option value="INR">INR (₹)</option>
                     <option value="USD">USD ($)</option>
@@ -424,12 +513,12 @@ export default function EditBankAccount() {
               </div>
             </div>
 
-            <div className="border-t border-slate-100" />
+            <Divider />
 
             <div>
               <SectionHeading
                 title="Account Preferences"
-                description="Manage the account status and additional notes."
+                description="Manage account status and additional notes."
               />
 
               <div className="mt-5 grid gap-5 sm:grid-cols-2">
@@ -439,6 +528,7 @@ export default function EditBankAccount() {
                     value={form.status}
                     onChange={handleChange}
                     className={inputClass}
+                    disabled={saving}
                   >
                     <option value="Active">Active</option>
                     <option value="Inactive">Inactive</option>
@@ -454,28 +544,29 @@ export default function EditBankAccount() {
                     maxLength={250}
                     placeholder="Optional notes"
                     className={inputClass}
+                    disabled={saving}
                   />
                 </Field>
               </div>
             </div>
 
-            <div className="flex items-start gap-3 rounded-xl border border-blue-100 bg-blue-50/60 p-4">
+            <div className="flex items-start gap-3 rounded-xl border border-slate-200 bg-slate-50 p-4">
               <ShieldCheck
                 size={19}
-                className="mt-0.5 shrink-0 text-blue-700"
+                className="mt-0.5 shrink-0 text-violet-700"
               />
 
               <p className="text-xs leading-5 text-slate-600">
-                Only the last four digits of your account number are
-                stored in this record. Never enter your full account
-                number, PIN or banking password.
+                Only the last four digits of your account number should
+                be stored. Never enter your full account number, PIN,
+                OTP or banking password.
               </p>
             </div>
 
             <div className="flex flex-col-reverse gap-3 border-t border-slate-100 pt-5 sm:flex-row sm:justify-end">
               <Link
-                to={`/bank-accounts/${encodeURIComponent(accountId)}`}
-                className="rounded-xl border border-slate-200 px-5 py-3 text-center text-sm font-semibold text-slate-700 transition hover:bg-slate-50"
+                to={detailUrl}
+                className="rounded-xl border border-slate-200 px-5 py-3 text-center text-sm font-semibold text-slate-600 transition hover:bg-slate-50"
               >
                 Cancel
               </Link>
@@ -483,10 +574,14 @@ export default function EditBankAccount() {
               <button
                 type="submit"
                 disabled={saving}
-                className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#0D21A1] px-5 py-3 text-sm font-semibold text-white transition hover:bg-[#03045E] disabled:cursor-not-allowed disabled:opacity-60"
+                className="inline-flex items-center justify-center gap-2 rounded-xl bg-violet-600 px-6 py-3 text-sm font-semibold text-white transition hover:bg-violet-700 disabled:cursor-not-allowed disabled:opacity-60"
               >
-                <Save size={17} />
-                {saving ? "Saving..." : "Save Changes"}
+                {saving ? (
+                  <LoaderCircle size={17} className="animate-spin" />
+                ) : (
+                  <Save size={17} />
+                )}
+                {saving ? "Saving Changes..." : "Save Changes"}
               </button>
             </div>
           </form>
@@ -514,4 +609,8 @@ function Field({ label, children }) {
       {children}
     </label>
   );
+}
+
+function Divider() {
+  return <div className="border-t border-slate-100" />;
 }
