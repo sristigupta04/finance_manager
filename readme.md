@@ -1,114 +1,273 @@
-# Finora
 
-Finora is a personal finance and expense tracker. It has a React client and an Express + MongoDB server.
+# 💎 Finora – Personal Finance Manager
 
-## Features
+<p align="center">
+  <strong>Take Control of Your Money. Build a Better Financial Future.</strong>
+</p>
 
-- Users, login and JWT auth with ownership checks on every record.
-- Income and expense transactions, categories, budgets, saving goals, shared expenses, notifications and recurring transactions.
-- Bank accounts, bank transactions, transfers between accounts, credit cards and card payments.
-- Bank statement CSV upload, row import with duplicate blocking, and reconciliation against app transactions.
-- Reports (summary, categories, monthly) and CSV/PDF export.
-- Hourly recurring transaction scheduler with a startup catch-up run.
-- Request logging, API and auth rate limiting, CORS allow-list, security headers.
-- Docker, Docker Compose, Kubernetes manifest and GitHub Actions CI.
-- Unit tests (`node --test`) and a live API check script.
+<p align="center">
+  A full-stack personal finance management application designed to help users track expenses, manage budgets, monitor savings, and organize their financial activities through a modern dashboard.
+</p>
 
-## Requirements
+<p align="center">
+  <a href="https://webtrackerapp.netlify.app/login">🚀 Live Demo</a>
+</p>
 
-- Node.js 20 or newer
-- MongoDB (local or a connection string)
+---
 
-## Setup
+## 🌟 About Finora
 
-1. Server
+**Finora** is a personal finance management platform built to make everyday financial tracking easier, smarter, and more organized.
 
-   ```bash
-   cd server
-   npm install
-   ```
+It provides a centralized place to manage income, expenses, budgets, savings, recurring transactions, and banking-related activities.
 
-   Copy `server/.env.example` to `server/.env` and set values. At minimum set `MONGO_URL` and `JWT_SECRET`.
+With a clean fintech-inspired interface and structured financial insights, Finora helps users understand their spending habits and maintain better control over their money.
 
-2. Client
+## 🚀 Live Application
 
-   ```bash
-   cd client
-   npm install
-   ```
+🌐 **Live Demo:**  
+https://webtrackerapp.netlify.app/login
 
-   Copy `client/.env.example` to `client/.env` and set `VITE_API_URL` (default `http://localhost:5000/api`).
+## ✨ Key Features
 
-## Run locally
+### 📊 Financial Dashboard
+- Overview of financial activities.
+- Income and expense summaries.
+- Balance and financial insights.
+- Visual representation of financial data.
+- Track financial progress.
 
-Server:
+### 💳 Transaction Management
+- Add and manage income and expenses.
+- Organize transactions by categories.
+- Search and filter transaction records.
+- View transaction history.
 
-```bash
-cd server
-PORT=5000 node server.js
+### 🎯 Budget Management
+- Create and manage budgets.
+- Monitor spending against budget limits.
+- Track category-wise expenses.
+- Understand spending patterns.
+
+### 💰 Savings Management
+- Create savings goals.
+- Monitor savings progress.
+- Track financial targets.
+
+### 🔄 Recurring Transactions
+- Organize recurring financial activities.
+- Manage scheduled income and expenses.
+
+### 🏦 Banking Management
+- Bank account management.
+- Bank transaction organization.
+- Credit card management.
+- Statement-related workflows.
+- Transfers and reconciliation features.
+
+### 👥 Shared Expenses
+- Organize shared financial expenses.
+- Manage expense-sharing records.
+
+### 🔐 Authentication & Security
+- User registration and login.
+- Protected application routes.
+- JWT-based authentication.
+- User-specific financial data.
+
+### 📈 Reports & Analytics
+- Financial summaries.
+- Spending insights.
+- Category-based analysis.
+- Interactive charts and visualizations.
+
+---
+
+## 🛠️ Technology Stack
+
+### Frontend
+- React.js
+- Vite
+- JavaScript
+- Tailwind CSS
+- Recharts
+- React Router
+
+### Backend
+- Node.js
+- Express.js
+- REST APIs
+- JWT Authentication
+
+### Database
+- MongoDB
+- Mongoose
+- Prisma (where configured)
+
+### Development & Deployment
+- Git & GitHub
+- Netlify
+- Docker
+- Docker Compose
+
+---
+
+## 📁 Project Structure
+
+```text
+finance_manager/
+│
+├── client/
+│   ├── public/
+│   ├── src/
+│   │   ├── assets/
+│   │   ├── components/
+│   │   ├── pages/
+│   │   ├── hooks/
+│   │   ├── services/
+│   │   ├── utils/
+│   │   └── ...
+│   ├── package.json
+│   └── vite.config.js
+│
+├── server/
+│   ├── controllers/
+│   ├── models/
+│   ├── routes/
+│   ├── middleware/
+│   ├── config/
+│   └── server.js
+│
+├── docs/
+├── deploy/
+├── docker-compose.yml
+├── netlify.toml
+└── README.md
 ```
 
-Client:
+---
+
+## ⚙️ Installation & Setup
+
+### 1. Clone the Repository
+
+```bash
+git clone https://github.com/sristigupta04/finance_manager.git
+cd finance_manager
+```
+
+### 2. Frontend Setup
 
 ```bash
 cd client
-npx vite --host 127.0.0.1 --port 5175
+npm install
 ```
 
-Open `http://127.0.0.1:5175`. The API root at `http://127.0.0.1:5000/` returns a health reply.
+Create a `.env` file inside the client directory and configure the required frontend environment variables.
 
-Set `ENABLE_SCHEDULER=false` to turn off the recurring transaction worker. Rate limits can be tuned with `RATE_LIMIT_MAX` and `AUTH_RATE_LIMIT_MAX`.
+Start the frontend:
 
-## Tests
+```bash
+npm run dev
+```
+
+### 3. Backend Setup
+
+Open another terminal:
 
 ```bash
 cd server
-npm test
+npm install
 ```
 
-Unit tests cover money rounding, the reconciliation engine and the statement CSV parser.
+Create a `.env` file inside the server directory and configure your database connection, authentication secret, and other required environment variables.
 
-Live API check (server must be running on port 5000, MongoDB must be reachable):
+Start the backend using the script configured in `server/package.json`:
 
 ```bash
-cd server
-node tests/live_check.js
+npm run dev
 ```
 
-The script creates two test users, runs 35 checks, then removes its own data from the database.
+### 4. Environment Variables
 
-## Build
+Configure the required environment variables according to your project configuration.
+
+Example:
+
+```env
+# Backend
+PORT=5000
+MONGODB_URI=your_mongodb_connection_string
+JWT_SECRET=your_jwt_secret
+
+# Frontend
+VITE_API_URL=http://localhost:5000
+```
+
+Never commit real credentials, API keys, database passwords, or JWT secrets to GitHub.
+
+---
+
+## 🖥️ Running the Application
+
+Frontend:
 
 ```bash
 cd client
-npm run build
+npm run dev
 ```
 
-## Docker
+Backend:
 
 ```bash
-docker compose up --build
+cd server
+npm run dev
 ```
 
-Set `JWT_SECRET`, `CLIENT_URL` and other values in an `.env` file for Compose if needed.
+Open the local frontend URL displayed by Vite in your terminal.
 
-## API overview
+---
 
-All routes are under `/api`. Main groups:
+## 🎨 Application Design
 
-- `/api/auth`
-- `/api/transactions`, `/api/categories`, `/api/budget`, `/api/report`
-- `/api/notifications`, `/api/recurring-transactions`, `/api/shared-expenses`, `/api/saving-goals`
-- `/api/bank-accounts`, `/api/bank-transactions`, `/api/transfers`, `/api/credit-cards`
-- `/api/bank-statements`
-- `/api/reconciliation`
+Finora follows a modern personal-finance dashboard approach with an emphasis on:
 
-See `docs/API_MATRIX.md` for details.
+- Clean and organized layouts.
+- Intuitive navigation.
+- Financial data visualization.
+- Consistent interface components.
+- Easy-to-understand financial information.
+- Responsive user experience.
 
-## Project layout
+---
 
-- `server/` Express API, models, controllers, routes, utilities, tests
-- `client/` React + Vite app
-- `deploy/` Kubernetes manifest
-- `.github/workflows/ci.yml` CI pipeline
-- `docker-compose.yml` local stack
+## 🔮 Future Improvements
+
+- Advanced financial analytics.
+- More comprehensive banking integrations.
+- Improved financial reporting.
+- Automated financial insights.
+- Enhanced statement reconciliation.
+- Additional savings and budget-planning tools.
+
+---
+
+## 👩‍💻 Developer
+
+**Sristi Gupta**
+
+Full Stack Developer | MERN Stack Developer
+
+GitHub: [@sristigupta04](https://github.com/sristigupta04)
+
+---
+
+## ⭐ Support
+
+If you find Finora interesting, consider giving this repository a ⭐ on GitHub.
+
+Your support and feedback are appreciated!
+
+<p align="center">
+  <strong>Finora – Make Every Financial Decision Count.</strong>
+</p>
