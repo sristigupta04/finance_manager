@@ -1,7 +1,7 @@
 Finora — Personal Finance Manager
 Finora is a personal finance management application designed to help users organize their money in one place. It brings together everyday expense tracking, budgeting, savings, recurring transactions, reports, and financial activity in a single workspace.
 
-Live application: Open Finora
+Live application: https://webtrackerapp.netlify.app/login
 Features
 - User authentication — Register and sign in to access a personal finance workspace.
 - Dashboard — Get an overview of financial activity and key money insights.
