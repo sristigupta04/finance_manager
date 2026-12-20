@@ -1,0 +1,154 @@
+/*
+  Premium Finora Design System Tokens
+  Color palette: Deep Navy #0B1220, Card Surface #162238, Electric Blue #5B8CFF,
+  Income #22C58B, Expenses #F16C75, and accent colors
+*/
+
+:root {
+  /* ============ COLOR TOKENS ============ */
+
+  /* Primary palette */
+  --color-deep-navy: #0B1220;
+  --color-card-surface: #162238;
+  --color-electric-blue: #5B8CFF;
+  --color-income: #22C58B;
+  --color-expenses: #F16C75;
+
+  /* Backgrounds */
+  --color-bg: var(--color-deep-navy);
+  --color-bg-light: #0f172a;
+  --color-bg-lighter: #1e293b;
+
+  /* Surfaces */
+  --color-card: var(--color-card-surface);
+  --color-card-light: #1e3a5f;
+  --color-card-lighter: #2d3a50;
+
+  /* On colors (text over backgrounds) */
+  --color-on-bg: #f8fafc;
+  --color-on-bg-subtle: #cbd5e1;
+  --color-on-card: #ffffff;
+  --color-on-card-subtle: #a0aec0;
+
+  /* Accent / Status colors */
+  --color-success: #22c55e;
+  --color-warning: #f59e0b;
+  --color-error: #f87171;
+  --color-info: #63b3ed;
+
+  /* State backgrounds */
+  --color-state-success: rgba(34, 197, 94, 0.15);
+  --color-state-warning: rgba(245, 158, 11, 0.15);
+  --color-state-error: rgba(248, 113, 113, 0.15);
+  --color-state-info: rgba(99, 179, 237, 0.15);
+
+  /* Border colors */
+  --color-border: #334155;
+  --color-border-light: #475569;
+  --color-border-lighter: #64748b;
+
+  /* UI element colors */
+  --color-input-bg: #1e293b;
+  --color-input-border: #475569;
+  --color-input-focus: var(--color-electric-blue);
+
+  /* Disabled / muted */
+  --color-muted: #64748b;
+  --color-muted-soft: #94a3b8;
+
+  /* Gradient colors */
+  --gradient-primary: linear-gradient(135deg, var(--color-deep-navy), var(--color-bg-light));
+  --gradient-card: linear-gradient(135deg, var(--color-card), var(--color-card-light));
+  --gradient-accent: linear-gradient(135deg, var(--color-electric-blue), #3b7dff);
+
+  /* ============ TYPOGRAPHY TOKENS ============ */
+
+  --font-family-base: "Plus Jakarta Sans", "Inter", "Manrope", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, "Noto Sans", sans-serif;
+  --font-family-mono: "JetBrains Mono", "Fira Mono", "Consolas", monospace;
+
+  --font-size-xs: 0.75rem;     /* 12px */
+  --font-size-sm: 0.875rem;   /* 14px */
+  --font-size-md: 1rem;        /* 16px */
+  --font-size-lg: 1.125rem;   /* 18px */
+  --font-size-xl: 1.25rem;     /* 20px */
+  --font-size-2xl: 1.5rem;     /* 24px */
+  --font-size-3xl: 1.875rem;   /* 30px */
+  --font-size-4xl: 2.25rem;    /* 36px */
+  --font-size-5xl: 3rem;       /* 48px */
+
+  --font-weight-light: 300;
+  --font-weight-normal: 400;
+  --font-weight-medium: 500;
+  --font-weight-semibold: 600;
+  --font-weight-bold: 700;
+
+  --line-height-tight: 1.2;
+  --line-height-normal: 1.5;
+  --line-height-relaxed: 1.625;
+
+  /* ============ SPACING TOKENS ============ */
+
+  --space-1: 0.25rem;   /* 4px */
+  --space-2: 0.5rem;    /* 8px */
+  --space-3: 0.75rem;   /* 12px */
+  --space-4: 1rem;      /* 16px */
+  --space-5: 1.25rem;   /* 20px */
+  --space-6: 1.5rem;    /* 24px */
+  --space-8: 2rem;      /* 32px */
+  --space-10: 2.5rem;   /* 40px */
+  --space-12: 3rem;     /* 48px */
+  --space-16: 4rem;     /* 64px */
+
+  /* ============ SHADOW TOKENS ============ */
+
+  --shadow-sm: 0 1px 2px 0 rgba(0, 0, 0, 0.05);
+  --shadow-md: 0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -1px rgba(0, 0, 0, 0.06);
+  --shadow-lg: 0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -2px rgba(0, 0, 0, 0.05);
+  --shadow-xl: 0 20px 25px -5px rgba(0, 0, 0, 0.1), 0 10px 10px -5px rgba(0, 0, 0, 0.04);
+  --shadow-inner: inset 0 2px 4px 0 rgba(0, 0, 0, 0.05);
+
+  /* ============ BORDER TOKENS ============ */
+
+  --border-radius-sm: 0.125rem;   /* 2px */
+  --border-radius-md: 0.375rem;   /* 6px */
+  --border-radius-lg: 0.5rem;     /* 8px */
+  --border-radius-xl: 0.75rem;    /* 12px */
+  --border-radius-2xl: 1rem;      /* 16px */
+  --border-radius-3xl: 1.5rem;    /* 24px */
+
+  --border-width: 1px;
+  --border-width-thick: 2px;
+
+  --border-color: var(--color-border);
+  --border-color-light: var(--color-border-light);
+  --border-color-input: var(--color-input-border);
+
+  /* ============ TRANSITION TOKENS ============ */
+
+  --transition-fast: 150ms ease;
+  --transition-normal: 250ms ease;
+  --transition-slow: 350ms ease;
+  --transition-cubic: cubic-bezier(0.4, 0, 0.2, 1);
+
+  /* ============ OTHER TOKENS ============ */
+
+  --opacity-disabled: 0.4;
+  --opacity-hover: 0.08;
+  --opacity-active: 0.15;
+
+  --max-width-container: 1440px;
+  --max-width-sm: 768px;
+  --max-width-md: 1024px;
+}
+
+/* Dark mode */
+@media (prefers-color-scheme: dark) {
+  :root {
+    --color-bg: var(--color-deep-navy);
+    --color-bg-light: #0f172a;
+    --color-card: var(--color-card-surface);
+    --color-card-light: #1e3a5f;
+  }
+}
+
+/* Selective overrides for specific components */
