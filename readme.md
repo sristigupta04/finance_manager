@@ -1,114 +1,83 @@
-# Finora
+Finora — Personal Finance Manager
+Finora is a personal finance management application designed to help users organize their money in one place. It brings together everyday expense tracking, budgeting, savings, recurring transactions, reports, and financial activity in a single workspace.
 
-Finora is a personal finance and expense tracker. It has a React client and an Express + MongoDB server.
+Live application: Open Finora
+Features
+- User authentication — Register and sign in to access a personal finance workspace.
+- Dashboard — Get an overview of financial activity and key money insights.
+- Transaction management — Record, review, and organize income and expenses.
+- Budgets — Create budgets and monitor spending against planned limits.
+- Categories — Organize transactions into meaningful expense and income categories.
+- Recurring transactions — Keep track of transactions that repeat over time.
+- Savings — Track savings goals and progress.
+- Reports — Review financial summaries and spending patterns.
+- Notifications — Keep up with relevant account and finance activity.
+- Shared expenses — Organize expenses shared with other people.
+- Banking workspace — A dedicated area for banking-related records and workflows, including accounts, bank transactions, credit cards, statements, transfers, and reconciliation.
+Tech Stack
+Layer	Technologies
+Frontend	React, Vite, JavaScript
+Styling	CSS
+Backend	Node.js, Express.js
+Database	MongoDB
+API style	REST API
+The technology list reflects the project's known stack. Update it if the current repository uses additional libraries or different versions.
+Getting Started
+Prerequisites
+- Node.js and npm
+- MongoDB connection
+- Git
+1. Clone the repository
+git clone <your-repository-url>
+cd <your-project-folder>
+2. Install dependencies
+If the project has separate client and backend folders, install dependencies in both:
+cd backend
+npm install
+cd ../client
+npm install
+3. Configure environment variables
+Create the required .env files using the project's existing environment-variable examples.
 
-## Features
-
-- Users, login and JWT auth with ownership checks on every record.
-- Income and expense transactions, categories, budgets, saving goals, shared expenses, notifications and recurring transactions.
-- Bank accounts, bank transactions, transfers between accounts, credit cards and card payments.
-- Bank statement CSV upload, row import with duplicate blocking, and reconciliation against app transactions.
-- Reports (summary, categories, monthly) and CSV/PDF export.
-- Hourly recurring transaction scheduler with a startup catch-up run.
-- Request logging, API and auth rate limiting, CORS allow-list, security headers.
-- Docker, Docker Compose, Kubernetes manifest and GitHub Actions CI.
-- Unit tests (`node --test`) and a live API check script.
-
-## Requirements
-
-- Node.js 20 or newer
-- MongoDB (local or a connection string)
-
-## Setup
-
-1. Server
-
-   ```bash
-   cd server
-   npm install
-   ```
-
-   Copy `server/.env.example` to `server/.env` and set values. At minimum set `MONGO_URL` and `JWT_SECRET`.
-
-2. Client
-
-   ```bash
-   cd client
-   npm install
-   ```
-
-   Copy `client/.env.example` to `client/.env` and set `VITE_API_URL` (default `http://localhost:5000/api`).
-
-## Run locally
-
-Server:
-
-```bash
-cd server
-PORT=5000 node server.js
-```
-
-Client:
-
-```bash
+Typical backend configuration may include:
+PORT=5000
+MONGO_URI=your_mongodb_connection_string
+JWT_SECRET=your_jwt_secret
+Use the exact variable names expected by the existing application. Never commit real credentials or secret keys.
+4. Run the application
+Start the backend in one terminal:
+cd backend
+npm run dev
+Start the frontend in another terminal:
 cd client
-npx vite --host 127.0.0.1 --port 5175
-```
+npm run dev
+Use the scripts defined in each folder's package.json if they differ from these examples.
+Project Structure
+The repository may be organized differently; use the actual project folders as the source of truth.
+expense_tracker/
+├── client/
+│   └── src/
+│       ├── components/
+│       ├── pages/
+│       ├── utils/
+│       └── ...
+├── backend/
+│   ├── routes/
+│   ├── models/
+│   ├── controllers/
+│   └── ...
+└── README.md
+Application
+Visit the deployed application here:
 
-Open `http://127.0.0.1:5175`. The API root at `http://127.0.0.1:5000/` returns a health reply.
-
-Set `ENABLE_SCHEDULER=false` to turn off the recurring transaction worker. Rate limits can be tuned with `RATE_LIMIT_MAX` and `AUTH_RATE_LIMIT_MAX`.
-
-## Tests
-
-```bash
-cd server
-npm test
-```
-
-Unit tests cover money rounding, the reconciliation engine and the statement CSV parser.
-
-Live API check (server must be running on port 5000, MongoDB must be reachable):
-
-```bash
-cd server
-node tests/live_check.js
-```
-
-The script creates two test users, runs 35 checks, then removes its own data from the database.
-
-## Build
-
-```bash
-cd client
-npm run build
-```
-
-## Docker
-
-```bash
-docker compose up --build
-```
-
-Set `JWT_SECRET`, `CLIENT_URL` and other values in an `.env` file for Compose if needed.
-
-## API overview
-
-All routes are under `/api`. Main groups:
-
-- `/api/auth`
-- `/api/transactions`, `/api/categories`, `/api/budget`, `/api/report`
-- `/api/notifications`, `/api/recurring-transactions`, `/api/shared-expenses`, `/api/saving-goals`
-- `/api/bank-accounts`, `/api/bank-transactions`, `/api/transfers`, `/api/credit-cards`
-- `/api/bank-statements`
-- `/api/reconciliation`
-
-See `docs/API_MATRIX.md` for details.
-
-## Project layout
-
-- `server/` Express API, models, controllers, routes, utilities, tests
-- `client/` React + Vite app
-- `deploy/` Kubernetes manifest
-- `.github/workflows/ci.yml` CI pipeline
-- `docker-compose.yml` local stack
+https://webtrackerapp.netlify.app/login
+Security
+- Keep database credentials and authentication secrets in environment variables.
+- Do not commit .env files.
+- Validate incoming data on the server.
+- Protect authenticated routes and user-specific financial records.
+- Verify authorization before allowing access to or modification of financial data.
+Author
+Sristi Gupta
+Full-Stack Developer
+Finora — Personal Finance Manager.
